@@ -93,13 +93,14 @@ window.PRICES = {
     { has: ["九條", "清水五条"], parts: [{ op: "ometro", yen: 240, label: "大阪地鐵 九條→淀屋橋" }, { op: "keihanx", yen: 490, est: true, label: "京阪 淀屋橋→清水五条" }] },
     { has: ["清水寺"], parts: [{ op: "in", yen: 500, label: "清水寺" }] },
     { has: ["八坂神社"], parts: [] },
+    { has: ["七條", "伏見稻荷"], parts: [{ op: "keihan", yen: 180, label: "京阪 七條→伏見稻荷" }] },
     { has: ["祇園四條", "伏見稻荷"], parts: [{ op: "keihan", yen: 240, est: true, label: "京阪 祇園四條→伏見稻荷" }] },
     { has: ["伏見稻荷：千本鳥居"], parts: [] },
-    { has: ["伏見稻荷", "淀"], mode: "京阪", parts: [{ op: "keihan", yen: 320, est: true, label: "京阪 伏見稻荷→淀" }] },
+    { has: ["伏見稻荷", "淀"], mode: "京阪", parts: [{ op: "keihan", yen: 320, label: "京阪 伏見稻荷→淀" }] },
     { has: ["京都競馬場"], parts: [{ op: "in", yen: 200, label: "京都競馬場（網路預約 ¥100）" }] },
     // 「淀屋橋」也含「淀」，這筆要排在「淀→宇治」前面
     { has: ["宇治", "淀屋橋"], parts: [{ op: "keihanx", yen: 490, label: "京阪 宇治→淀屋橋" }, { op: "ometro", yen: 240, label: "大阪地鐵 淀屋橋→九條" }] },
-    { has: ["淀", "宇治"], mode: "京阪", parts: [{ op: "keihan", yen: 320, est: true, label: "京阪 淀→中書島→宇治" }] },
+    { has: ["淀", "宇治"], mode: "京阪", parts: [{ op: "keihan", yen: 320, label: "京阪 淀→中書島→宇治" }] },
     { has: ["平等院"], parts: [{ op: "in", yen: 700, label: "平等院（庭園＋鳳翔館；鳳凰堂內部另 ¥300）" }] },
 
     // ---------- 1/18 奈良・新世界 ----------
@@ -109,7 +110,8 @@ window.PRICES = {
     { has: ["Spa World"], parts: [{ op: "in", yen: 1500, label: "Spa World 溫泉（加泳池平日 ¥2,000）" }] },
     { has: ["新世界"], parts: [{ op: "ometro", yen: 240, est: true, label: "大阪地鐵 動物園前→回九條" }] },
 
-    // ---------- 1/19 大阪城・心齋橋 ----------
+    // ---------- 1/19 中央市場・大阪城・心齋橋 ----------
+    { has: ["西九條", "野田"], parts: [{ op: "hanshin", yen: 220, label: "阪神 九條→西九條" }, { op: "jr", yen: 150, label: "JR 環狀線 西九條→野田" }] },
     { has: ["大阪城"], parts: [{ op: "ometro", yen: 240, est: true, label: "大阪地鐵 九條→森之宮" }, { op: "in", id: "osakajo", yen: 1200, label: "大阪城天守閣" }] },
     { has: ["心齋橋", "寶可夢"], parts: [{ op: "ometro", yen: 240, est: true, label: "大阪地鐵 森之宮→心齋橋" }] },
     { has: ["忍者"], parts: [{ op: "in", yen: 6600, est: true, label: "忍者體驗" }] },

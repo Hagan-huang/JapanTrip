@@ -1,33 +1,34 @@
 // =============================================
-//  行程資料：要改行程就改這個檔案
-//  type：move（交通）、spot（景點）、food（吃）、note（提醒）
-//  mode：地鐵、JR、京阪、阪急、阪神、近鐵、叡電、纜車、公車、步行、計程車、飛機、船
-//  tbd: true 代表待定，會用虛線框顯示
-//  close：關門／時間提醒；map：Google Maps 搜尋關鍵字
+//  網站的固定資料：航班、住宿、清單、圖片
+//  每天的行程不在這裡，在 Google 試算表的「每日」「行程」兩個分頁
 // =============================================
 
 window.TRIP = {
   title: "京都・大阪 9 天 8 夜",
-  code: "KANSAI//2027",
-  range: "2027.01.13 – 01.21",
+  cover: { title: "京都・大阪", sub: "九天八夜" },   // 封面的直書標題
+  range: "2027.1.13 – 1.21",
   departAt: "2027-01-13T01:55:00+08:00",
-  updated: "2026-11-23",
+  updated: "2026-12-22",
 
   // 共用帳本：Google Apps Script 部署後的網址（設定步驟見 README）
   SHEET_URL: "https://script.google.com/macros/s/AKfycbwOpjTe9wPVYV4QP1Sl7c1Rf0TN4n66Gn96t36PQorv4yIU3pHELckhgYSiupUTiuOdvA/exec",
 
-  // 封面圖（直式，手機全螢幕）
-  COVER_IMAGE: "images/cover.jpg",
-
-  // 每天行程上方的水墨畫（Gemini 畫的，已裁成橫幅）；pos 是要對準的位置（主體偏左右時才填）
-  // 某天沒有圖，就自動顯示 art.js 的金色線稿
+  // 每天的水墨畫。src 是手機用的近景（4:3），wide 是電腦用的橫幅（可以不填，會用 src）
+  // pos 是要對準的位置（主體偏左右時才填）；某天沒有圖，就自動顯示 art.js 的金色線稿
+  // 封面不在這裡：直接換掉 images/cover.jpg（手機）和 images/cover-w.webp（電腦）
   DAY_IMAGES: {
-    "1/13": { src: "images/days/0113.jpg" }, "1/14": { src: "images/days/0114.jpg" },
-    "1/15": { src: "images/days/0115.jpg" }, "1/16": { src: "images/days/0116.jpg" },
-    "1/17": { src: "images/days/0117.jpg", pos: "18% 50%" }, "1/18": { src: "images/days/0118.jpg", pos: "56% 50%" },
-    "1/19": { src: "images/days/0119.jpg" }, "1/20": { src: "images/days/0120.jpg" },
-    "1/21": { src: "images/days/0121.jpg", pos: "45% 50%" }
+    "1/13": { src: "images/days/0113.webp", wide: "images/days/0113-w.webp" },
+    "1/14": { src: "images/days/0114.webp", wide: "images/days/0114-w.webp" },
+    "1/15": { src: "images/days/0115.webp", wide: "images/days/0115-w.webp" },
+    "1/16": { src: "images/days/0116.webp", wide: "images/days/0116-w.webp" },
+    "1/17": { src: "images/days/0117.webp", wide: "images/days/0117-w.webp" },
+    "1/18": { src: "images/days/0118.webp", wide: "images/days/0118-w.webp" },
+    "1/19": { src: "images/days/0119.webp", wide: "images/days/0119-w.webp" },
+    "1/20": { src: "images/days/0120.webp", wide: "images/days/0120-w.webp" },
+    "1/21": { src: "images/days/0121.webp", wide: "images/days/0121-w.webp" }
   },
+  // 航班、準備、記帳的頁首用哪一天的畫
+  PAGE_IMAGES: { flights: "1/21", prep: "1/14", money: "1/19" },
 
   // 行程修改：網站會自動把這些列寫進試算表（每個 id 只寫一次，會整天取代）
   ITIN_PATCHES: [],
@@ -50,156 +51,47 @@ window.TRIP = {
   // 去程依出發日期分頁；回程只有一筆
   flightDates: ["1/13", "1/14", "1/15", "1/16"],
   flights: [
-    { id: "f13", pax: 3, date: "1/13", g: "kyoto", who: "我們 3 人", color: "cyan",
+    { id: "f13", pax: 3, date: "1/13", g: "kyoto", who: "我們 3 人",
       note: "大邱要入境：領行李、重新託運（轉機 2h40m）",
       legs: [
         { no: "TW664", airline: "德威航空", from: "TPE", fromT: "T1", to: "TAE", dep: "2027-01-13T01:55+08:00", arr: "2027-01-13T05:20+09:00" },
         { no: "TW509", airline: "德威航空", from: "TAE", to: "KIX", toT: "T1", dep: "2027-01-13T08:00+09:00", arr: "2027-01-13T09:30+09:00" }
       ] },
-    { id: "f14", pax: 1, date: "1/14", g: "kyoto", who: "京都會合 1 人", color: "purple", note: "約 21:30 到京都站",
+    { id: "f14", pax: 1, date: "1/14", g: "kyoto", who: "京都會合 1 人", note: "約 21:30 到京都站",
       legs: [ { no: "CI176", airline: "中華航空", from: "KHH", to: "KIX", toT: "T1", dep: "2027-01-14T15:25+08:00", arr: "2027-01-14T19:10+09:00" } ] },
-    { id: "f15", pax: 2, date: "1/15", g: "osk15", who: "大阪會合 2 人", color: "yellow", note: "",
+    { id: "f15", pax: 2, date: "1/15", g: "osk15", who: "大阪會合 2 人", note: "",
       legs: [ { no: "IT212", airline: "台灣虎航", from: "TPE", fromT: "T1", to: "KIX", toT: "T1", dep: "2027-01-15T14:40+08:00", arr: "2027-01-15T17:55+09:00" } ] },
-    { id: "f16", pax: 2, date: "1/16", g: "osk16", who: "大阪會合 2 人", color: "yellow", note: "",
+    { id: "f16", pax: 2, date: "1/16", g: "osk16", who: "大阪會合 2 人", note: "",
       legs: [ { no: "IT210", airline: "台灣虎航", from: "TPE", fromT: "T1", to: "KIX", toT: "T1", dep: "2027-01-16T07:00+08:00", arr: "2027-01-16T10:25+09:00" } ] },
-    { id: "ret", ret: true, who: "回程・全員", color: "pink", note: "捷星廉航：最晚 12:55 到機場",
+    { id: "ret", ret: true, pax: 8, date: "1/21", who: "回程・全員", note: "捷星廉航：最晚 12:55 到機場",
       legs: [ { no: "GK055", airline: "捷星日本", from: "KIX", fromT: "T1", to: "TPE", toT: "T1", dep: "2027-01-21T14:55+09:00", arr: "2027-01-21T17:15+08:00" } ] }
   ],
 
+  // 每天固定的設定。標題、住宿、行程內容都在試算表，這裡平常不用動
+  // g：這天預設是哪一組的（沒填＝全部）；wx：看哪個城市的天氣（kyoto、osaka、nara）
+  // icon：畫載入失敗時用的線稿；alt：某一組這天的標題、住宿、人數不一樣時填
   days: [
-    {
-      date: "1/13", g: ["kyoto"], dow: "三", icon: "plane", hue: "cyan",
-      title: "抵達＋東山散步", stay: "EN HOTEL Kyoto", people: "3 人",
-      items: [
-        { t: "09:30", type: "move", mode: "飛機", text: "關西機場 T1 入境", note: "紅眼班機，今天排輕鬆" },
-        { t: "10:45", type: "move", mode: "JR", text: "HARUKA 關西機場 → 京都", note: "約 75 分；ICOCA & HARUKA 套票已停售，HARUKA 單買（2026/11/1 起 ¥2,700）" },
-        { t: "12:30", type: "food", text: "京都站午餐 → 烏丸線到四條，飯店寄放行李", map: "EN HOTEL Kyoto" },
-        { t: "14:00", type: "spot", text: "南禪寺・水路閣 → 哲學之道 → 銀閣寺", close: "銀閣寺 15:30 前到", map: "銀閣寺" },
-        { t: "晚上", type: "spot", text: "附近錢湯，早點休息", note: "錢湯約 ¥550" }
-      ]
-    },
-    {
-      date: "1/14", g: ["kyoto"], dow: "四", icon: "torii", hue: "pink",
-      title: "鞍馬・貴船＋金閣寺", stay: "EN HOTEL Kyoto", people: "3 人",
-      items: [
-        { t: "08:30", type: "move", mode: "京阪", text: "祇園四條 → 出町柳，轉叡山電車到鞍馬", note: "出町柳到鞍馬約 30 分，¥470" },
-        { t: "09:15", type: "spot", text: "鞍馬寺 → 沿山路走到貴船", note: "積雪結冰就改搭電車到貴船口，再轉巴士 33 號", map: "鞍馬寺" },
-        { t: "11:30", type: "spot", text: "貴船神社：本宮 → 結社 → 奧宮", close: "冬季 6:00–18:00", map: "貴船神社" },
-        { t: "12:30", type: "food", text: "貴船午餐" },
-        { t: "14:00", type: "move", mode: "計程車", text: "出町柳 → 金閣寺", note: "也可以搭公車" },
-        { t: "15:00", type: "spot", text: "金閣寺", close: "17:00 關門，15:30 前到", map: "金閣寺" },
-        { t: "晚上", type: "spot", text: "船岡溫泉", note: "老錢湯，¥550，15:00 開", map: "船岡温泉" },
-        { t: "21:30", type: "note", text: "第 4 人到京都站，回飯店會合" }
-      ]
-    },
-    {
-      date: "1/15", g: ["kyoto"], dow: "五", icon: "torii2", hue: "purple",
-      title: "白鬚神社＋比叡山", stay: "EN HOTEL Kyoto", people: "4 人",
-      alt: { osk15: { title: "抵達關西 → 京都", stay: "京都麗嘉皇家酒店", people: "2 人" } },
-      items: [
-        { t: "08:00", type: "move", mode: "JR", text: "湖西線 京都 → 近江高島", note: "約 1 小時" },
-        { t: "09:10", type: "move", mode: "計程車", text: "近江高島站 → 白鬚神社", note: "約 5 分，4 人剛好一台" },
-        { t: "09:20", type: "spot", text: "白鬚神社・湖中鳥居", map: "白鬚神社" },
-        { t: "10:30", type: "move", mode: "JR", text: "近江高島 → 比叡山坂本，走到坂本纜車站" },
-        { t: "12:00", type: "move", mode: "纜車", text: "坂本纜車上山", note: "單程 ¥960；12–2 月首末班停駛" },
-        { t: "12:30", type: "spot", text: "延曆寺東塔（根本中堂）＋午餐", close: "東塔 16:00 關", note: "常有積雪，穿防滑的鞋", map: "延暦寺 根本中堂" },
-        { t: "15:30", type: "move", mode: "纜車", text: "纜車下山 → JR 回京都", note: "約 17:00 到" },
-        { t: "晚上", type: "note", text: "打包，準備明天搬去大阪" },
-        { t: "17:55", type: "move", mode: "飛機", text: "IT212 降落關西機場 T1", g: ["osk15"] },
-        { t: "18:45", type: "move", mode: "JR", text: "HARUKA 關西機場 → 京都", note: "約 80 分；ICOCA & HARUKA 套票已停售，HARUKA 單買（2026/11/1 起 ¥2,700）", g: ["osk15"] },
-        { t: "20:15", type: "spot", text: "入住京都麗嘉皇家酒店", note: "京都站中央口走路約 7 分", close: "有些方案 20:30 截止入住，晚到先通知飯店", map: "リーガロイヤルホテル京都", g: ["osk15"] },
-        { t: "晚上", type: "food", text: "京都站周邊晚餐（拉麵小路、Porta 地下街）", g: ["osk15"], map: "京都駅 拉麺小路" }
-      ]
-    },
-    {
-      date: "1/16", dow: "六", icon: "boat", hue: "cyan",
-      title: "保津川遊船 → 搬去大阪", stay: "大阪 九条南", people: "4 人 → 全員",
-      alt: { osk15: { title: "保津川遊船 → 搬去大阪", people: "6 人 → 全員" }, osk16: { title: "抵達大阪 → 全員會合", people: "2 人 → 全員" } },
-      items: [
-        { t: "08:15", type: "move", mode: "JR", text: "退房 → 京都站轉嵯峨野線到龜岡", note: "龜岡站走 8 分到乘船處", g: ["kyoto"] },
-        { t: "上午", type: "spot", text: "大阪市區自由行動（黑門市場、心齋橋）", note: "行李先寄放住處或難波站置物櫃", g: ["osk15"] },
-        { t: "10:25", type: "move", mode: "飛機", text: "IT210 降落關西 T1 → 南海到難波", note: "可以先跟 1/15 大阪組會合", g: ["osk16"] },
-        { t: "12:00", type: "food", text: "跟 1/15 大阪組會合，難波午餐", g: ["osk15", "osk16"] },
-        { t: "14:30", type: "move", mode: "阪神", text: "大阪難波 → 九條，到住宿", note: "約 5 分", g: ["osk15", "osk16"] },
-        { t: "—", type: "note", text: "行李怎麼處理？宅急便寄大阪，或寄放京都站置物櫃", tbd: true, g: ["kyoto"] },
-        { t: "10:00", type: "spot", text: "保津川遊船（約 2 小時，到嵐山）", note: "冬季暖桌船，¥6,000，要預約", close: "冬季 10:00–14:30 開船", map: "保津川下り 乗船場", g: ["kyoto"] },
-        { t: "12:00", type: "food", text: "嵐山午餐 → 竹林小徑、渡月橋", map: "嵐山 竹林の小径", g: ["kyoto"] },
-        { t: "13:15", type: "move", mode: "阪急", text: "嵐山 → 桂 → 大阪梅田 → 九條", note: "約 1 小時 15 分", g: ["kyoto"] },
-        { t: "15:00", type: "spot", text: "全員在大阪住宿會合、入住", people: "8 人", map: "大阪市西区九条南1-5-2" },
-        { t: "晚上", type: "food", text: "8 人道頓堀晚餐（先訂位）→ 柏青哥初體驗", note: "明天 5 點要出門，別玩太晚" }
-      ]
-    },
-    {
-      date: "1/17", dow: "日", icon: "fox", hue: "pink",
-      title: "清水日出 → 稻荷 → 競馬場 → 宇治", stay: "大阪 九条南", people: "8 人",
-      items: [
-        { t: "05:00", type: "move", mode: "地鐵", text: "九條 → 京阪首班車到清水五条", note: "出發前查 1/17 週日首班車；備案是 2 台計程車", tbd: true },
-        { t: "06:45", type: "spot", text: "清水寺看日出（約 07:05）", note: "¥500", map: "清水寺" },
-        { t: "07:30", type: "spot", text: "三年坂、二年坂 → 八坂神社", note: "店還沒開，街景沒有人", map: "八坂神社" },
-        { t: "08:45", type: "move", mode: "京阪", text: "祇園四條 → 伏見稻荷", note: "約 10 分" },
-        { t: "09:00", type: "spot", text: "伏見稻荷：千本鳥居走到四辻＋午餐", note: "來回約 1.5 小時", map: "伏見稲荷大社" },
-        { t: "12:50", type: "move", mode: "京阪", text: "伏見稻荷 → 淀", note: "約 20 分，淀站直通競馬場" },
-        { t: "13:30", type: "spot", text: "京都競馬場", note: "19 歲可入場，但不能買馬券", map: "京都競馬場" },
-        { t: "15:40", type: "move", mode: "京阪", text: "淀 → 中書島 → 宇治", note: "約 30 分" },
-        { t: "16:30", type: "spot", text: "平等院", close: "庭園最後入場 17:15", note: "¥700", map: "平等院" },
-        { t: "17:30", type: "food", text: "宇治晚餐（抹茶甜點、茶蕎麥）" },
-        { t: "18:45", type: "move", mode: "京阪", text: "宇治 → 中書島 → 淀屋橋 → 回九條", note: "要買哪張票看下方「今日交通」" }
-      ]
-    },
-    {
-      date: "1/18", dow: "一", icon: "deer", hue: "yellow",
-      title: "奈良＋新世界溫泉", stay: "大阪 九条南", people: "8 人",
-      items: [
-        { t: "09:00", type: "move", mode: "阪神", text: "九條 → 近鐵奈良（直通）", note: "約 50 分" },
-        { t: "09:50", type: "spot", text: "奈良公園餵鹿 → 東大寺大佛殿 → 二月堂 → 春日大社", close: "大佛殿 8:00–17:00", note: "大佛殿 ¥800", map: "東大寺 大仏殿" },
-        { t: "13:00", type: "food", text: "奈良町午餐（麺闘庵 巾著狐烏龍麵）", note: "週一 11:00–15:00，早點登記候位", map: "麺闘庵 奈良" },
-        { t: "15:00", type: "move", mode: "近鐵", text: "回大阪" },
-        { t: "16:30", type: "spot", text: "Spa World 世界大溫泉（新今宮）", note: "平日約 ¥2,000", map: "スパワールド" },
-        { t: "19:00", type: "food", text: "新世界・通天閣吃串炸", map: "新世界 通天閣" }
-      ]
-    },
-    {
-      date: "1/19", dow: "二", icon: "ninja", hue: "purple",
-      title: "大阪城＋動漫＋忍者", stay: "大阪 九条南", people: "8 人",
-      items: [
-        { t: "10:00", type: "spot", text: "大阪城公園", note: "天守閣 ¥1,200；中央線九條到森之宮附近", map: "大阪城天守閣" },
-        { t: "12:30", type: "spot", text: "心齋橋：寶可夢中心、まんだらけ", map: "ポケモンセンターオーサカDX" },
-        { t: "14:30", type: "spot", text: "忍者體驗（道頓堀）", note: "約 ¥6,600／人，要預約", tbd: true },
-        { t: "16:30", type: "spot", text: "日本橋オタロード：Animate、駿河屋、扭蛋", map: "オタロード 日本橋" },
-        { t: "19:00", type: "food", text: "道頓堀晚餐 → 柏青哥" }
-      ]
-    },
-    {
-      date: "1/20", dow: "三", icon: "fall", hue: "cyan",
-      title: "箕面瀑布＋梅田", stay: "大阪 九条南", people: "8 人",
-      items: [
-        { t: "—", type: "note", text: "滑雪（琵琶湖 Valley）要不要排在這天？", tbd: true },
-        { t: "09:30", type: "move", mode: "阪急", text: "大阪梅田 → 箕面", note: "約 30 分" },
-        { t: "10:15", type: "spot", text: "溪谷步道走到箕面大瀑布", note: "單程約 40 分，沿路吃炸楓葉", map: "箕面大滝" },
-        { t: "13:30", type: "spot", text: "梅田：寶可夢中心、Nintendo OSAKA（大丸 13F）", close: "10:00–20:00", map: "Nintendo OSAKA" },
-        { t: "16:30", type: "spot", text: "梅田藍天大廈空中庭園看夕陽", note: "¥2,000；日落約 17:15", map: "梅田スカイビル 空中庭園" },
-        { t: "晚上", type: "note", text: "自由：柏青哥第二輪、打包" }
-      ]
-    },
-    {
-      date: "1/21", dow: "四", icon: "plane2", hue: "pink",
-      title: "回國", stay: "—", people: "8 人",
-      items: [
-        { t: "08:30", type: "food", text: "住宿附近早餐", tbd: true },
-        { t: "10:00", type: "note", text: "退房，8 人帶行李集合" },
-        { t: "10:45", type: "move", mode: "阪神", text: "ドーム前 → 大阪難波，轉南海空港急行", note: "約 1 小時 5–15 分；備案：長堀鶴見綠地線到大正轉 JR 關空快速" },
-        { t: "12:00", type: "move", mode: "飛機", text: "關西機場 T1 報到", close: "最晚 12:55 到" },
-        { t: "14:55", type: "move", mode: "飛機", text: "GK055 → 桃園 T1 17:15" }
-      ]
-    }
+    { date: "1/13", dow: "三", wx: "kyoto", icon: "plane", g: ["kyoto"] },
+    { date: "1/14", dow: "四", wx: "kyoto", icon: "torii", g: ["kyoto"] },
+    { date: "1/15", dow: "五", wx: "kyoto", icon: "torii2", g: ["kyoto"],
+      alt: { osk15: { title: "抵達關西 → 京都", stay: "京都麗嘉皇家酒店", people: "2 人" } } },
+    { date: "1/16", dow: "六", wx: "kyoto", icon: "boat",
+      alt: { osk15: { title: "保津川遊船 → 搬去大阪", people: "6 人 → 全員" }, osk16: { title: "抵達大阪 → 全員會合", people: "2 人 → 全員", wx: "osaka" } } },
+    { date: "1/17", dow: "日", wx: "kyoto", icon: "fox" },
+    { date: "1/18", dow: "一", wx: "nara", icon: "deer" },
+    { date: "1/19", dow: "二", wx: "osaka", icon: "ninja" },
+    { date: "1/20", dow: "三", wx: "osaka", icon: "fall" },
+    { date: "1/21", dow: "四", wx: "osaka", icon: "plane2" }
   ],
 
   todo: [
-    { id: "keta", text: "K-ETA：12 月底看韓國是否延長豁免，沒延長最晚 1/9 申請（我們 3 人）" },
-    { id: "earrival", text: "免 K-ETA 入境的人填韓國電子入境卡（e-Arrival Card）" },
+    { id: "keta", text: "韓國 K-ETA 不用辦：台灣人免申請已延長到 2027/12/31（外交部公告）" },
+    { id: "earrival", text: "1/10 起填韓國電子入境卡（我們 3 人；免費，只認 e-arrivalcard.go.kr。官網維修到 1/6，出發前還不能用就填紙本）" },
     { id: "transfer", text: "確認大邱轉機：兩段分開買，延誤有沒有保障" },
     { id: "vjw", text: "填 Visit Japan Web（入境日本）" },
-    { id: "hozu", text: "預約 1/16 保津川遊船" },
+    { id: "haruka", text: "搭 HARUKA 的人：出發前先買優惠單程票 ¥2,700（日本境內不賣，一本護照一張；JR 西日本官網、KKday、Klook）" },
+    { id: "shugakuin", text: "申請 1/14 15:00 修學院離宮：代表人本人線上申請，台灣時間 1/11 22:59 截止；3 人當天都要帶護照" },
+    { id: "hozu", text: "預約 1/16 10:00 保津川遊船 6 人（前一天 23:59 前可免費取消；今年冬天是開放式的船，要穿暖）" },
     { id: "ninja", text: "預約 1/19 忍者體驗" },
     { id: "dinner", text: "訂 1/16 晚上 8 人晚餐" },
     { id: "firsttrain", text: "查 1/17 週日首班車時刻" },
@@ -207,21 +99,27 @@ window.TRIP = {
     { id: "checkin", text: "GK055 網路報到" },
     { id: "taxrefund", text: "日本 11/1 起退稅新制：買東西先付含稅價，1/21 在機場安檢前給海關看商品才退稅；退稅品先別拆、別託運，當天提早到機場" },
     { id: "safetyapp", text: "手機裝 Safety tips（日本觀光局官方 App，地震、海嘯警報有中文推播）" },
-    { id: "sos", text: "在主頁「工具箱 → 緊急求助」填好旅平險、信用卡掛失電話" }
+    { id: "sos", text: "在主頁「工具 → 緊急求助」填好旅平險、信用卡掛失電話" }
   ],
-  // 已經在用網站的人，清單存在自己手機；這裡列的項目會補進去一次（刪掉後不會再出現）；加 edit 的是改文字
+  // 已經在用網站的人，清單存在自己手機；這裡列的項目會補進去一次（刪掉後不會再出現）
+  // edit：已經有的同一項改成新的文字（同一項要再改一次，就換一個新的 once）；top：有期限的，補在最上面
+  // old：2026-11 就發過的，大家都有了
   LIST_ADDS: [
-    { id: "taxrefund", list: "todo" }, { id: "safetyapp", list: "todo" }, { id: "sos", list: "todo" },
-    // edit：已經存在手機上的同一項，改成新的文字（once 每個只做一次）
-    { id: "icoca", list: "shopping", edit: true, once: "icoca-2026-11" }, { id: "keihan", list: "shopping", edit: true, once: "keihan-2026-11" }
+    { id: "taxrefund", list: "todo", old: true }, { id: "safetyapp", list: "todo", old: true }, { id: "sos", list: "todo", old: true },
+    { id: "keihan", list: "shopping", edit: true, once: "keihan-2026-11", old: true },
+    // 2026-12：對照預約清單更新
+    { id: "shugakuin", list: "todo", top: true }, { id: "haruka", list: "todo", top: true },
+    { id: "keta", list: "todo", edit: true, once: "keta-2026-12" }, { id: "earrival", list: "todo", edit: true, once: "earrival-2026-12" },
+    { id: "hozu", list: "todo", edit: true, once: "hozu-2026-12" }, { id: "sos", list: "todo", edit: true, once: "sos-2026-12" },
+    { id: "icoca", list: "shopping", edit: true, once: "icoca-2026-12" }, { id: "shoes", list: "shopping", edit: true, once: "shoes-2026-12" }
   ],
 
   shopping: [
-    { id: "icoca", text: "ICOCA（關西機場 JR 售票機）＋HARUKA 單程票；ICOCA & HARUKA 套票已停售" },
+    { id: "icoca", text: "ICOCA（關西機場 JR 售票機，或加進 Apple 錢包）" },
     { id: "keihan", text: "京阪 大阪・京都1日乗車券 ¥1,650（1/17 用，スルッとQRtto 先買，一次最多 4 張）" },
     { id: "yen", text: "日圓現金（屋台、錢湯常只收現金）" },
     { id: "esim", text: "日本網卡或 eSIM" },
-    { id: "shoes", text: "防滑的鞋（比叡山、鞍馬可能積雪）" }
+    { id: "shoes", text: "防滑的鞋（鞍馬、貴船可能積雪）" }
   ],
 
   // 給司機看的目的地（住宿以外）
