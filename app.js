@@ -16,6 +16,8 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), Math.max(2200, String(msg).length * 80));
 }
 const mapUrl = q => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q);
+// 刪除用的叉叉。其他地方都用字，不用圖示
+const X = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4l16 16M20 4 4 20"/></svg>`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 // 使用者是不是正在這一塊裡面打字
 const typingIn = el => { const a = document.activeElement; return !!(el && a && a.matches("input,textarea,select") && el.contains(a)); };
@@ -24,11 +26,11 @@ function put(el, html) {
   if (!el || el._html === html || typingIn(el)) return false;
   el._html = html; el.innerHTML = html; return true;
 }
-// 標題只在「・→＋，」後面換行，不要把地名切成兩半（一段超過 max 個字才照常換行）
-const wide = s => [...s].reduce((a, c) => a + (c.charCodeAt(0) < 256 ? .55 : 1), 0);
-const brk = (s, max) => (String(s ?? "").match(/[^・→＋，、]+[・→＋，、]?|[・→＋，、]/g) || []).map(x => { const w = x.trim(), sp = /\s$/.test(x) ? " " : "", pre = /^\s/.test(x) ? " " : ""; return pre + (wide(w) <= max ? `<span class="nw">${esc(w)}</span>` : esc(w)) + sp; }).join("<wbr>");
-
-const ART = window.ART || { head: () => "", day: () => "" };
+// 「7 分」「約 2 小時」這種不要拆成兩行
+const nb = s => esc(s).replace(/(\d) (?=[^\sA-Za-z\d])/g, "$1\u00a0").replace(/約 (?=\d)/g, "約\u00a0");
+// 地名不要被切成兩半：只在箭頭、標點後面和括號前面換行（樣式是 .kw，一段真的太長還是會照常換行）
+// \u2060 是看不見的連接符號，讓「＋」「・」留在上一行的結尾，不要跑到下一行開頭
+const brk = s => `<span class="kw">${nb(s).replace(/ →/g, "\u00a0→").replace(/([^\x00-\x7f]) (?=[A-Za-z\d])|([A-Za-z\d]) (?=[^\x00-\x7f])/g, "$1$2\u00a0").replace(/(\S)([・＋])/g, "$1\u2060$2").replace(/([・→＋，、；：）」])(\s?)(?=[^・→＋，、；：）」\s])|(?=[（「])/g, "$1$2<wbr>")}</span>`;
 
 /* =========================================================
    日期：旅行年份、台灣／日本時間、現在是旅行的哪個階段
@@ -37,7 +39,9 @@ const YEAR = +T.departAt.slice(0, 4);
 const jstNow = () => new Date(Date.now() + 9 * 36e5); // 用 getUTC* 讀出日本時間
 const twDay = ms => Math.floor((ms + 8 * 36e5) / 864e5); // 台灣日曆上的第幾天
 const isoOf = d => `${YEAR}-${d.date.split("/").map(n => n.padStart(2, "0")).join("-")}`;
-const CN = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三", "十四", "十五"];
+// 國字的數字：21 → 二十一
+const CN = "零一二三四五六七八九";
+const cn = n => n < 10 ? CN[n] : n < 20 ? "十" + (n % 10 ? CN[n % 10] : "") : n < 100 ? CN[n / 10 | 0] + "十" + (n % 10 ? CN[n % 10] : "") : String(n);
 const groupInfo = () => T.groups.find(g => g.id === group) || null; // 選「全部」時是 null
 const firstDay = () => (groupInfo() || { arrive: 0 }).arrive;
 // 自己搭的那班：有登記用登記的，沒有就用組別的班次
@@ -53,59 +57,67 @@ function tripState() {
   return { idx, before, after, flight: f, days: twDay(dep) - twDay(now), early, first: firstDay() };
 }
 // 倒數／第幾天：封面和主頁共用
-function stageHtml(st) {
-  if (st.before) return st.days > 1 ? { cls: "", html: `<b data-count="${st.days}">${st.days}</b><span>天後出發</span>` } : { cls: "word", html: `<span>${st.days < 1 ? "今天出發" : st.early ? "今晚出發" : "明天出發"}</span>` };
-  if (st.after) return { cls: "word", html: "<span>旅程結束</span>" };
-  return { cls: "day", html: `<span>第</span><b>${st.idx + 1}</b><span>天</span>` };
+function stage(st) {
+  if (st.before) return st.days > 1 ? [`還有<b>${cn(st.days)}</b>天`, "出發"] : [`<b>${st.days < 1 ? "今天" : st.early ? "今晚" : "明天"}</b>`, "出發"];
+  return st.after ? ["旅程", "結束"] : [`第<b>${cn(st.idx + 1)}</b>天`];
 }
 
 /* =========================================================
-   畫：手機用近景、寬螢幕用橫幅；載入失敗改用金色線稿
+   畫：每天一張浮世繪，畫的就是當天要去的地方（data.js 的 PRINTS）
    ========================================================= */
-function scene(date, { snow = 0, line = "", cls = "" } = {}) {
-  const im = (T.DAY_IMAGES || {})[date];
-  if (!im) return line ? `<div class="scene ${cls}">${line}</div>` : "";
-  const flakes = Array.from({ length: snow }, () => `<i style="left:${(Math.random() * 100).toFixed(1)}%;--d:${(9 + Math.random() * 9).toFixed(2)}s;--w:${(Math.random() * -18).toFixed(2)}s;--s:${(.4 + Math.random() * .6).toFixed(2)}"></i>`).join("");
-  return `<div class="scene has ${cls}" data-d="${esc(date)}"><picture>${im.wide ? `<source media="(min-width:1000px)" srcset="${esc(im.wide)}">` : ""}<img src="${esc(im.src)}" alt="" decoding="async" style="object-position:${esc(im.pos || "50% 50%")}" onerror="this.closest('.scene').classList.replace('has','fail')"></picture>${line}${flakes ? `<div class="wxfx snow" aria-hidden="true">${flakes}</div>` : ""}</div>`;
+const PRINTS = T.PRINTS || {};
+const printSrc = (k, full) => `images/prints/${k}${full ? "-f" : ""}.webp`;
+const shortTitle = p => p.title.split("　").pop();
+// 同一張圖疊兩層：k 是墨線，c 是顏色，載好以後從上往下染開（styles.css 的 suri）
+// 每張只演一次，記在 inked；再翻回來就直接是完成的樣子
+const inked = new Set();
+function plate(k) {
+  const p = PRINTS[k]; if (!p) return "";
+  const old = inked.has(k), img = c => `<img class="${c}" src="${printSrc(k)}" alt="" decoding="${old ? "sync" : "async"}">`;
+  return `<figure class="plate${p.tall ? " tall" : ""}${old ? " lit done" : ""}"><button type="button" data-print="${esc(k)}" aria-label="${esc(p.by)}《${esc(shortTitle(p))}》，看整張畫和說明">${img("k")}${img("c")}</button><figcaption>${esc(p.by)}〈${esc(shortTitle(p))}〉</figcaption></figure>`;
 }
-const seal = t => `<span class="seal" lang="ja" aria-hidden="true">${esc(t)}</span>`;
+// 載好才開始上色；動畫跑完就把墨線那層拿掉，捲動比較省力
+document.addEventListener("load", e => { const f = e.target.matches && e.target.matches(".plate .c") && e.target.closest(".plate"); if (f) f.classList.add("lit"); }, true);
+document.addEventListener("animationend", e => {
+  if (e.animationName === "write") e.target.style.animation = "none";
+  const f = e.animationName === "suri" && e.target.closest(".plate"); if (!f) return;
+  f.classList.add("done"); inked.add($("[data-print]", f).dataset.print);
+});
+/* ---------- 頁面的顏色跟著畫走：天色給日期列，紙色給整頁，天空的圖給 .sky ---------- */
+const TONES = T.TONES || {};
+// 天色夠亮就用墨字，不夠亮用白字（相對亮度）
+const isLight = h => [1, 3, 5].reduce((a, i, n) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return a + [.2126, .7152, .0722][n] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); }, 0) > .2;
+const printOf = tab => tab === "days" ? (T.DAY_PRINTS || {})[T.days[curDay].date] : tab === "home" ? $("#hHero").dataset.d : (T.PAGE_PRINTS || {})[tab];
+function setTone() {
+  const pg = $(".app.on .page.on"), k = pg && printOf(pg.id), t = TONES[k]; if (!t) return;
+  const root = document.documentElement.style;
+  root.setProperty("--sky", t[0]); root.setProperty("--paper", t[1]); root.setProperty("--on", isLight(t[0]) ? "#0f151c" : "#fff");
+  pg.style.setProperty("--img", `url("images/sky/${k}.webp")`);
+  $('meta[name="theme-color"]').content = t[0];
+}
+// 天空要跟畫一樣高才接得起來：量畫的高度；電腦版的畫停在日期列下面，也量日期列
+const sizes = "ResizeObserver" in window ? new ResizeObserver(es => es.forEach(({ target: e }) => {
+  if (!e.offsetHeight) return;
+  if (e.id === "rail") document.documentElement.style.setProperty("--rail", e.offsetHeight + "px");
+  else e.closest(".page").style.setProperty("--ph", e.offsetHeight + "px");
+})) : { observe() {} };
+const measure = root => { const b = $(".plate button", root); if (b) sizes.observe(b); };
+
+// 直書標題：在「→ ＋ ・」的地方分欄，一欄比一欄低一點
+function tate(s) {
+  const ps = String(s ?? "").split(/\s*[・→＋+，、]\s*/).filter(Boolean), long = Math.max(1, ...ps.map(x => x.length));
+  const size = ps.length > 3 || long > 9 ? "s" : ps.length > 2 || long > 6 ? "m" : ps.length < 2 && long < 5 ? "xl" : "l";
+  return `<span class="tate ${size}" aria-hidden="true">${ps.map((x, i) => `<span style="--i:${i}">${esc(x).replace(/\d+/g, n => n.length < 3 ? `<i class="tcy">${n}</i>` : n)}</span>`).join("")}</span>`;
+}
 
 /* =========================================================
    封面
    ========================================================= */
 function initHero() {
-  const st = tripState();
-  $("#tTitle").innerHTML = `<b>${esc(T.cover.title)}</b><span>${esc(T.cover.sub)}<i class="seal sq" lang="ja" aria-hidden="true">旅</i></span>`;
-  $("#count").innerHTML = `${stageHtml(st).html}<small>${esc(T.range)}</small>`;
+  const st = tripState(), t = $("#tTitle");
+  t.setAttribute("aria-label", T.cover.title + T.cover.sub); t.innerHTML = tate(T.cover.title);
+  $("#count").innerHTML = `${stage(st).join("")}<small>${esc(T.cover.sub)}</small>`;
   $("#tabbar .brand").textContent = T.cover.title;
-  // 飄雪
-  const cv = $("#rain"), cx = cv.getContext("2d");
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  let W, H, flakes = [];
-  const resize = () => {
-    const r = devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight;
-    cv.width = W * r; cv.height = H * r; cx.setTransform(r, 0, 0, r, 0, 0);
-    flakes = Array.from({ length: Math.min(180, Math.round(W / 4)) }, () => ({ x: Math.random() * W, y: Math.random() * H, r: .8 + Math.random() * 2.2, v: .35 + Math.random() * .9, s: Math.random() * 6.28, a: .35 + Math.random() * .55 }));
-  };
-  resize(); addEventListener("resize", resize);
-  // 看不到封面時整個停下來（不在背景空轉，省電）
-  let visible = true, running = false;
-  const start = () => { if (visible && !running && !document.hidden) { running = true; requestAnimationFrame(loop); } };
-  new IntersectionObserver(e => { visible = e[0].isIntersecting; start(); }).observe(cv);
-  document.addEventListener("visibilitychange", start);
-  window.__stopRain = () => { visible = false; };
-  function loop() {
-    if (!visible || document.hidden) { running = false; return; }
-    cx.clearRect(0, 0, W, H);
-    // 一月的京都會下雪：雪花慢慢飄、左右擺動
-    for (const f of flakes) {
-      f.s += .02; f.y += f.v; f.x += Math.sin(f.s) * .4 - .15;
-      cx.fillStyle = `rgba(255,255,255,${f.a})`; cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 6.283); cx.fill();
-      if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; }
-    }
-    requestAnimationFrame(loop);
-  }
-  start();
 }
 
 /* =========================================================
@@ -114,28 +126,24 @@ function initHero() {
 const AP = T.airports;
 // 用機場當地時間顯示
 const localT = (iso, code) => { const d = new Date(iso); const u = new Date(d.getTime() + AP[code].tz * 36e5); return String(u.getUTCHours()).padStart(2, "0") + ":" + String(u.getUTCMinutes()).padStart(2, "0"); };
-const durTxt = ms => { const m = Math.round(ms / 6e4); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; };
+const durTxt = ms => { const m = Math.round(ms / 6e4); return `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}`; };
 const apName = (c, t) => AP[c].name + (t ? " " + t : "");
 const dowOf = date => (T.days.find(d => d.date === date) || {}).dow || "";
-const legNos = (f, sep = " → ") => f.legs.map(l => esc(l.no || l.airline)).join(sep);
-const lineSvg = () => `<span class="ln">${li("plane")}</span>`;
+const legNos = (f, sep = "\u00a0→\u00a0") => f.legs.map(l => esc(l.no || l.airline)).join(sep);
 
-// 黑金登機證
+// 一班飛機：印成時刻表的樣子
 function flightCard(f, i) {
   const L = f.legs, a = L[0], z = L[L.length - 1];
   const via = L.slice(0, -1).map(l => AP[l.to].name).join("、");
   return `<article class="bp" data-f="${i}">
-    <div class="bp-m">
-      <div class="bp-h"><b>${f.ret ? "復路" : "往路"}</b><span>${esc(f.date)} 週${esc(dowOf(f.date))}${f.ret ? "・全員" : ""}</span><i>No.${String(i + 1).padStart(4, "0")}</i></div>
-      <div class="bp-r">
-        <div class="bp-ap"><time>${localT(a.dep, a.from)}</time><span>${esc(apName(a.from, a.fromT))}</span><i>${esc(a.from)}</i></div>
-        <div class="bp-mid">${lineSvg()}<span>${durTxt(new Date(z.arr) - new Date(a.dep))}</span>${via ? `<span>經${esc(via)}</span>` : ""}</div>
-        <div class="bp-ap end"><time>${localT(z.arr, z.to)}</time><span>${esc(apName(z.to, z.toT))}</span><i>${esc(z.to)}</i></div>
-      </div>
-      <p class="bp-no">${legNos(f, "<em>→</em>")}</p>
-      ${f.note ? `<p class="bp-nt">${esc(f.note)}</p>` : ""}
+    <p class="bp-h"><b>${esc(f.date)} 週${esc(dowOf(f.date))}</b><span>${legNos(f)}</span></p>
+    <div class="bp-r">
+      <div><time>${localT(a.dep, a.from)}</time><span>${esc(apName(a.from, a.fromT))}</span></div>
+      <div class="bp-mid"><span class="ln"></span><span>${durTxt(new Date(z.arr) - new Date(a.dep))}</span>${via ? `<span>經${esc(via)}</span>` : ""}</div>
+      <div class="r"><time>${localT(z.arr, z.to)}</time><span>${esc(apName(z.to, z.toT))}</span></div>
     </div>
-    <div class="bp-s"><span>${paxCount(f)}</span><button class="bp-go">飛行過程 ›</button></div>
+    ${f.note ? `<p class="bp-nt">${esc(f.note)}</p>` : ""}
+    <div class="bp-s"><span>${paxCount(f)}</span><button class="btn txt bp-go">看飛行過程</button></div>
   </article>`;
 }
 let fTab = 0;
@@ -162,16 +170,16 @@ function renderPick() {
   const el = $("#fpick");
   if (typingIn(el)) return;
   if (!Acct.logged()) {
-    el.innerHTML = pickOpen ? joinForm("登入後，就能登記你搭哪一班。") : `<button class="fmini" data-pickopen>${li("user")}<span>登入後可以登記你搭哪一班</span><em>登入 ›</em></button>`;
+    el.innerHTML = pickOpen ? joinForm("登入後，就能登記你搭哪一班。") : `<button class="fmini" data-pickopen><span>登入後可以登記你搭哪一班</span><em>登入</em></button>`;
     return;
   }
   const mine = flightOf()[M.me], mf = T.flights.find(f => f.id === mine);
   if (mf && !pickOpen) {
-    el.innerHTML = `<button class="fmini" data-pickopen>${li("plane")}<span>${esc(M.me)} 搭 <b>${esc(mf.date)} ${legNos(mf)}</b></span><em>更改 ›</em></button>`;
+    el.innerHTML = `<button class="fmini" data-pickopen><span>${esc(M.me)} 搭 <b>${esc(mf.date)} ${legNos(mf)}</b></span><em>更改</em></button>`;
     return;
   }
   el.innerHTML = `<div class="fpick">
-    <h3>${esc(M.me)}，你搭哪一班？${mf ? `<button class="x" data-pickclose aria-label="收起">${li("x")}</button>` : ""}</h3>
+    <h3>${esc(M.me)}，你搭哪一班？${mf ? `<button class="x" data-pickclose aria-label="收起">${X}</button>` : ""}</h3>
     <div class="chips">${T.flights.filter(f => !f.ret).map(f => `<button class="chip${mine === f.id ? " on" : ""}" data-pick="${f.id}">${esc(f.date)} ${legNos(f, "→")}</button>`).join("")}</div>
     <p class="hint">${mine ? "點別班可以更改。" : "點一下就登記。"}回程大家都一樣，不用選。</p></div>`;
 }
@@ -211,23 +219,9 @@ function initFlights() {
 }
 
 /* ---- 航線地圖 ---- */
-const MAPB = { lon0: 116, lon1: 138, lat0: 21, lat1: 39 }, MW = 440, MH = 360;
+// 地圖範圍要跟 coast.js 的海岸線一樣
+const MAPB = { lon0: 116.5, lon1: 138.5, lat0: 22, lat1: 38 }, MW = 440, MH = 370;
 const P = (lat, lon) => [((lon - MAPB.lon0) / (MAPB.lon1 - MAPB.lon0) * MW).toFixed(1), ((MAPB.lat1 - lat) / (MAPB.lat1 - MAPB.lat0) * MH).toFixed(1)];
-const poly = pts => pts.map(([la, lo]) => P(la, lo).join(",")).join(" ");
-const LAND = [
-  // 中國沿海
-  [[21, 116], [23, 116.5], [24.4, 118.1], [25.5, 119.5], [26.7, 119.8], [28, 121], [29.5, 121.9], [30.8, 121.9], [31.7, 121.2], [32.5, 120.8], [34.3, 119.5], [35.3, 119.4], [36, 120.3], [36.9, 122.4], [37.4, 122.6], [37.6, 121], [37.3, 119.5], [37.8, 118.9], [38.5, 117.6], [39, 117.5], [39, 116], [21, 116]],
-  // 台灣
-  [[25.3, 121.5], [25, 122], [24, 121.6], [23, 121.4], [22, 120.9], [21.9, 120.7], [22.6, 120.3], [23.5, 120.1], [24.5, 120.6], [25.1, 121]],
-  // 朝鮮半島
-  [[39, 124.6], [38.3, 124.8], [37.7, 126.1], [37, 126.6], [36.5, 126.3], [35.9, 126.6], [35, 126.3], [34.4, 126.5], [34.5, 127.4], [34.8, 128.4], [35.1, 129.1], [35.5, 129.4], [36.5, 129.4], [37.5, 129.1], [38.6, 128.3], [39, 127.9]],
-  // 九州
-  [[33.9, 130.9], [33.6, 130.3], [33.2, 129.6], [32.6, 129.8], [31.4, 130.2], [31, 130.7], [31.4, 131.4], [32.4, 131.7], [33.3, 131.7], [33.9, 131]],
-  // 四國
-  [[34.3, 133], [34.4, 134.6], [33.9, 134.7], [33.2, 134.2], [33, 133], [32.8, 132.6], [33.4, 132.4], [34, 132.7]],
-  // 本州
-  [[34, 131], [34.4, 131.4], [35.2, 132.6], [35.5, 133.3], [35.6, 134.5], [35.7, 135.3], [35.5, 135.9], [35.8, 136], [36.3, 136.3], [37, 136.8], [37.5, 137.3], [37.2, 138], [37.6, 138.6], [37.9, 139], [35, 139], [34.6, 138], [34.6, 137], [34.3, 136.8], [33.5, 136], [33.4, 135.7], [34.2, 135.1], [34.7, 135.2], [34.7, 134], [34.4, 133.3], [34.3, 132.3]]
-];
 function arcPath(a, b) {
   const [x1, y1] = P(a.lat, a.lon).map(Number), [x2, y2] = P(b.lat, b.lon).map(Number);
   const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
@@ -238,31 +232,26 @@ function arcPath(a, b) {
 let flightRAF = 0;
 function openFlight(f) {
   const L = f.legs, codes = [...new Set(L.flatMap(l => [l.from, l.to]))];
-  let grid = "";
-  for (let lo = 118; lo <= 138; lo += 4) { const [x] = P(30, lo); grid += `<line x1="${x}" y1="0" x2="${x}" y2="${MH}"/>`; }
-  for (let la = 22; la <= 38; la += 4) { const [, y] = P(la, 120); grid += `<line x1="0" y1="${y}" x2="${MW}" y2="${y}"/>`; }
   const svg = `<svg viewBox="0 0 ${MW} ${MH}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <defs><filter id="mg" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-    <radialGradient id="rad" cx="55%" cy="45%" r="70%"><stop offset="0" stop-color="#1c1b19"/><stop offset="1" stop-color="#101113"/></radialGradient></defs>
-    <rect width="${MW}" height="${MH}" fill="url(#rad)"/>
-    <g stroke="rgba(200,165,94,.07)" stroke-width=".6">${grid}</g>
-    <g fill="rgba(236,232,225,.045)" stroke="rgba(236,232,225,.32)" stroke-width=".8" stroke-linejoin="round">${LAND.map(p => `<polygon points="${poly(p)}"/>`).join("")}</g>
-    <g fill="none" stroke="rgba(200,165,94,.45)" stroke-width="1.2" stroke-dasharray="2 5" stroke-linecap="round">${L.map((l, k) => `<path id="leg${k}" d="${arcPath(AP[l.from], AP[l.to])}"/>`).join("")}</g>
-    <path id="trail" fill="none" stroke="#c8a55e" stroke-width="1.8" stroke-linecap="round" filter="url(#mg)"/>
-    ${codes.map(c => { const [x, y] = P(AP[c].lat, AP[c].lon); return `<g><circle cx="${x}" cy="${y}" r="7" fill="none" stroke="rgba(200,165,94,.35)"/><circle cx="${x}" cy="${y}" r="3" fill="#c8a55e"/><text x="${x}" y="${+y + 21}" fill="#efeae1" font-size="14" text-anchor="middle" font-family="Shippori Mincho,serif">${AP[c].name}</text><text x="${x}" y="${+y - 12}" fill="#dcc08a" font-size="11" letter-spacing="2" text-anchor="middle">${c}</text></g>`; }).join("")}
-    <g id="plane" filter="url(#mg)"><path d="M11 0 L-6 -8 L-2.5 0 L-6 8 Z" fill="#efeae1" stroke="#c8a55e" stroke-width="1"/></g>
+    <defs><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f628c"/><stop offset=".2" stop-color="#7fa5b4"/><stop offset=".55" stop-color="#a9c0bb"/><stop offset="1" stop-color="#c3d0bf"/></linearGradient></defs>
+    <rect width="${MW}" height="${MH}" fill="url(#sea)"/>
+    <path d="${window.COAST || ""}" fill="#f0e5c8" stroke="#16202b" stroke-width=".6" stroke-linejoin="round"/>
+    <g fill="none" stroke="#1d4670" stroke-width="1.2" stroke-dasharray="2 5" stroke-linecap="round">${L.map((l, k) => `<path id="leg${k}" d="${arcPath(AP[l.from], AP[l.to])}"/>`).join("")}</g>
+    <path id="trail" fill="none" stroke="#1d4670" stroke-width="2.2" stroke-linecap="round"/>
+    ${codes.map(c => { const [x, y] = P(AP[c].lat, AP[c].lon); return `<g><circle cx="${x}" cy="${y}" r="3.5" fill="#b2331f"/><text x="${x}" y="${+y + 23}" fill="#16202b" font-size="17" text-anchor="middle" stroke="#f0e5c8" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${AP[c].name}</text></g>`; }).join("")}
+    <g id="plane"><path d="M12 0 L-7 -8 L-3 0 L-7 8 Z" fill="#16202b" stroke="#fff" stroke-width="1.2"/></g>
   </svg>`;
   let legsHtml = "";
   L.forEach((l, k) => {
     legsHtml += `<div class="leg">
       <div class="pt"><b>${localT(l.dep, l.from)}</b><span>${esc(apName(l.from, l.fromT))} 起飛</span></div>
-      <div class="air">${li("plane")} ${esc(l.airline)} ${esc(l.no)}・飛行 ${durTxt(new Date(l.arr) - new Date(l.dep))}
-        ${l.no ? `・<a href="https://www.flightradar24.com/data/flights/${l.no.toLowerCase()}" target="_blank" rel="noopener">即時追蹤 ↗</a>` : ""}</div>
+      <div class="air">${esc(l.airline)} ${esc(l.no)}，飛 ${durTxt(new Date(l.arr) - new Date(l.dep))}
+        ${l.no ? `　<a href="https://www.flightradar24.com/data/flights/${l.no.toLowerCase()}" target="_blank" rel="noopener">即時位置</a>` : ""}</div>
       <div class="pt"><b>${localT(l.arr, l.to)}</b><span>${esc(apName(l.to, l.toT))} 降落</span></div></div>`;
-    if (k < L.length - 1) legsHtml += `<div class="lay">${li("hourglass")} 在${AP[l.to].name}轉機 ${durTxt(new Date(L[k + 1].dep) - new Date(l.arr))}${f.note ? "・" + esc(f.note.replace(/^.*?：/, "").replace(/（.*?）/g, "")) : ""}</div>`;
+    if (k < L.length - 1) legsHtml += `<div class="lay">在${AP[l.to].name}轉機 ${durTxt(new Date(L[k + 1].dep) - new Date(l.arr))}${f.note ? "，" + esc(f.note.replace(/^.*?：/, "").replace(/（.*?）/g, "")) : ""}</div>`;
   });
   const tzs = [...new Set(codes.map(c => AP[c].tz))];
-  openSheet(`${sheetHead(esc(f.who), `${esc(f.date)}（${esc(dowOf(f.date))}）・${legNos(f)}`)}
+  openSheet(`${sheetHead(esc(f.who), `${esc(f.date)} 週${esc(dowOf(f.date))}　${legNos(f)}`)}
     ${paxBlock(f)}
     <div class="map">${svg}</div>
     <div class="fst" id="fst"></div><div class="fbar"><i id="fbar"></i></div>
@@ -277,8 +266,8 @@ function openDriver(x) {
     <div class="nm" lang="ja">${esc(x.name).replace(/（.*）/, "<small>$&</small>")}</div>
     ${x.zip ? `<div class="zip">${esc(x.zip)}</div>` : ""}<div class="ad" lang="ja">${esc(x.addr)}</div>
     ${x.note ? `<div class="nt" lang="ja">${esc(x.note)}</div>` : ""}
-    ${x.tel ? `<a class="tel" href="tel:${esc(x.tel)}">${li("phone")} ${esc(x.tel)}</a>` : ""}
-    <div class="row2"><a class="btn" href="${mapUrl(x.map || x.addr)}" target="_blank" rel="noopener">開啟地圖 ↗</a><button class="btn xx-t">關閉</button></div>
+    ${x.tel ? `<a class="tel" href="tel:${esc(x.tel)}">電話 ${esc(x.tel)}</a>` : ""}
+    <div class="row2"><a class="btn" href="${mapUrl(x.map || x.addr)}" target="_blank" rel="noopener">開地圖</a><button class="btn xx-t">關閉</button></div>
   </div>`, true);
   keepAwake(true);
 }
@@ -299,7 +288,7 @@ function closeSheet() {
   if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true });
   lastFocus = null;
 }
-const sheetHead = (title, sub) => `<div class="hd"><div><h3>${title}</h3>${sub ? `<p>${sub}</p>` : ""}</div><button class="xx" aria-label="關閉">${li("x")}</button></div>`;
+const sheetHead = (title, sub) => `<div class="hd"><div><h3>${title}</h3>${sub ? `<p>${sub}</p>` : ""}</div><button class="btn txt xx">關閉</button></div>`;
 function animateFlight(f) {
   const L = f.legs, paths = L.map((_, k) => $("#leg" + k)), lens = paths.map(p => p.getTotalLength());
   const plane = $("#plane"), trail = $("#trail"), st = $("#fst"), bar = $("#fbar");
@@ -329,14 +318,14 @@ function animateFlight(f) {
       const n = Date.now(), w = where(n);
       place(w.k, w.p);
       bar.style.width = ((n - t0) / (t1 - t0) * 100).toFixed(1) + "%";
-      st.innerHTML = w.ground ? `<span class="dot warn"></span>在${AP[L[w.k].from].name}轉機中・下一班 ${localT(L[w.k].dep, L[w.k].from)} 起飛` : `<span class="dot ok"></span>飛行中・${L[w.k].no || L[w.k].airline}・剩 <b>${durTxt(+new Date(L[w.k].arr) - n)}</b>`;
+      st.innerHTML = w.ground ? `<span class="dot warn"></span>在${AP[L[w.k].from].name}轉機中，下一班 ${localT(L[w.k].dep, L[w.k].from)} 起飛` : `<span class="dot ok"></span>${L[w.k].no || L[w.k].airline} 飛行中，還有 <b>${durTxt(+new Date(L[w.k].arr) - n)}</b>`;
       flightRAF = setTimeout(() => requestAnimationFrame(tick), 5000);
     };
     tick(); return;
   }
   const done = nowMs > t1;
   const days = twDay(t0) - twDay(nowMs);
-  st.innerHTML = done ? `<span class="dot ok"></span>已抵達` : `<span class="dot warn"></span>${days > 0 ? `還有 <b>${days}</b> 天起飛` : "今天起飛"}・地圖上是飛行過程模擬`;
+  st.innerHTML = done ? `<span class="dot ok"></span>已抵達` : `<span class="dot warn"></span>${days > 0 ? `還有 <b>${days}</b> 天起飛` : "今天起飛"}，地圖上是模擬的飛行過程`;
   bar.style.width = done ? "100%" : "0";
   if (done) { place(L.length - 1, 1); return; }
   // 模擬：依各段飛行時間比例跑一輪（約 6 秒），轉機時停一下
@@ -361,60 +350,6 @@ function animateFlight(f) {
 /* =========================================================
    Days
    ========================================================= */
-// 細線圖示（取代 emoji）
-const LI = {
-"plane": "<path d=\"M16 10h4a2 2 0 0 1 0 4h-4l-4 7h-3l2-7h-4l-2 2H2l2-4-2-4h3l2 2h4L9 3h3z\"/>",
-"clock": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 3\"/>",
-"phone": "<path d=\"M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2\"/>",
-"users": "<circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 3.1a4 4 0 0 1 0 7.8M21 21v-2a4 4 0 0 0-3-3.9\"/>",
-"pin": "<path d=\"M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z\"/><circle cx=\"12\" cy=\"9.5\" r=\"2.5\"/>",
-"train": "<rect x=\"5\" y=\"3\" width=\"14\" height=\"14\" rx=\"3\"/><path d=\"M5 11h14M9 21l1.5-4M15 21l-1.5-4M9 14h.01M15 14h.01\"/>",
-"alert": "<path d=\"M12 9v4M12 17h.01M10.3 3.9 2.4 17.5a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>",
-"car": "<path d=\"M5 17H4a1 1 0 0 1-1-1v-4l2-5h14l2 5v4a1 1 0 0 1-1 1h-1M3 12h18M9.5 17h5\"/><circle cx=\"7.5\" cy=\"17\" r=\"2\"/><circle cx=\"16.5\" cy=\"17\" r=\"2\"/>",
-"bowl": "<path d=\"M4 11h16a8 8 0 0 1-16 0zM9 4l1 4M14 3l-1 5\"/>",
-"ticket": "<path d=\"M15 5v2M15 11v2M15 17v2M5 5h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V7a2 2 0 0 1 2-2\"/>",
-"bag": "<path d=\"M6 8h12l1 13H5zM9 8V6a3 3 0 0 1 6 0v2\"/>",
-"bed": "<path d=\"M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5\"/><circle cx=\"7\" cy=\"11\" r=\"1.5\"/>",
-"dots": "<g fill=\"currentColor\" stroke=\"none\"><circle cx=\"5\" cy=\"12\" r=\"1.5\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\"/><circle cx=\"19\" cy=\"12\" r=\"1.5\"/></g>",
-"user": "<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M5 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1\"/>",
-"link": "<path d=\"M9 15l6-6M11 6l.5-.5a4 4 0 0 1 5.7 5.7l-.7.8M13 18l-.5.5a4 4 0 0 1-5.7-5.7l.7-.8\"/>",
-"cal": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M4 11h16\"/>",
-"flag": "<path d=\"M5 21V4h11l-2 4 2 4H5\"/>",
-"moon": "<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z\"/>",
-"luggage": "<rect x=\"6\" y=\"6\" width=\"12\" height=\"14\" rx=\"2\"/><path d=\"M9 6V4h6v2M10 10v6M14 10v6M8 20v1M16 20v1\"/>",
-"check": "<path d=\"M5 12l5 5L20 7\"/>",
-"checklist": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M8 12l3 3 5-6\"/>",
-"wallet": "<path d=\"M17 8V5a1 1 0 0 0-1-1H6a2 2 0 0 0 0 4h12a1 1 0 0 1 1 1v3m0 4v3a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6M20 12v4h-4a2 2 0 0 1 0-4h4\"/>",
-"yen": "<path d=\"M7 4l5 7 5-7M12 11v9M8 13h8M8 16.5h8\"/>",
-"mobile": "<rect x=\"7\" y=\"3\" width=\"10\" height=\"18\" rx=\"2\"/><path d=\"M11 18h2\"/>",
-"x": "<path d=\"M6 6l12 12M18 6 6 18\"/>",
-"hourglass": "<path d=\"M7 3h10M7 21h10M8 3v3a4 4 0 0 0 8 0V3M8 21v-3a4 4 0 0 1 8 0v3\"/>",
-"eye": "<path d=\"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>",
-"home": "<path d=\"M5 12H3l9-9 9 9h-2M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7M10 21v-5h4v5\"/>",
-"map": "<path d=\"M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3zM9 4v13M15 7v13\"/>",
-"sun": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/>",
-"partly": "<path d=\"M8 3v1M3.5 5.5l.7.7M2 10h1M12.5 5.5l-.7.7M5.3 11a3 3 0 0 1 5.5-2.3\"/><path d=\"M8 20h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.5 1.5A2.8 2.8 0 0 0 8 20z\"/>",
-"cloud": "<path d=\"M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z\"/>",
-"fog": "<path d=\"M7 14h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 14z\"/><path d=\"M5 18h14M7 21h10\"/>",
-"drizzle": "<path d=\"M7 14h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 14z\"/><path d=\"M9 17v1M12 18v1M15 17v1\"/>",
-"rain": "<path d=\"M7 14h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 14z\"/><path d=\"M9 17l-1 3M13 17l-1 3M17 17l-1 3\"/>",
-"snow": "<path d=\"M7 14h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 14z\"/><path d=\"M8 18h.01M12 19h.01M16 18h.01M10 21h.01M14 21h.01\"/>",
-"storm": "<path d=\"M7 14h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 14z\"/><path d=\"M12.5 15l-2 3h3l-2 3\"/>",
-"temp": "<path d=\"M10 13.5V5a2 2 0 0 1 4 0v8.5a4 4 0 1 1-4 0zM12 9v6\"/>",
-"umbrella": "<path d=\"M3 12a9 9 0 0 1 18 0zM12 12v6a2 2 0 0 0 4 0\"/>",
-"share": "<path d=\"M12 3v12\"/><path d=\"M8 7l4-4 4 4\"/><path d=\"M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7\"/>",
-"chat": "<path d=\"M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z\"/><path d=\"M8.5 12h.01M12 12h.01M15.5 12h.01\"/>",
-"sos": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6\"/>",
-"info": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v6M12 7.5v.5\"/>",
-"nav": "<path d=\"M3 11l18-8-8 18-2-8z\"/>",
-"wifioff": "<path d=\"M2 8.5a15 15 0 0 1 6-3.6M22 8.5a15 15 0 0 0-9-3.9\"/><path d=\"M5 12a10 10 0 0 1 4-2.3M19 12a10 10 0 0 0-2.5-1.8\"/><path d=\"M8.5 15.5a5 5 0 0 1 7 0\"/><path d=\"M12 19h.01\"/><path d=\"M3 3l18 18\"/>",
-"bus": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"14\" rx=\"2\"/><path d=\"M4 11h16M8 18v2M16 18v2M7.5 14.5h.01M16.5 14.5h.01\"/>",
-"walk": "<circle cx=\"13\" cy=\"4.5\" r=\"1.6\"/><path d=\"M12 9l-1.5 6 3.5 2.5V21M10.5 15 8 21M12 9l-3 1.5L8 14M12 9l3.5 3.5 2.5.5\"/>",
-"boat": "<path d=\"M3 14h18l-3 4.5H6zM12 14V4l6 7h-6M3 21.5q2.2-1.4 4.5 0t4.5 0 4.5 0 4.5 0\"/>",
-"cable": "<path d=\"M3 6l18-3M12 4.5V9M6 14h12M12 9v10\"/><rect x=\"6\" y=\"9\" width=\"12\" height=\"10\" rx=\"2\"/>",
-};
-const li = (n, c = "") => `<svg class="li ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LI[n] || ""}</svg>`;
-const MODE_I = { "公車": "bus", "步行": "walk", "計程車": "car", "飛機": "plane", "船": "boat", "纜車": "cable" }; // 其他都用電車
 let curDay = 0;
 const GIDS = T.groups.map(g => g.id);
 let group = store.get("group", "kyoto");
@@ -433,7 +368,7 @@ function renderGroupSel() {
 }
 function renderRail() {
   const st = tripState();
-  $("#rail").innerHTML = T.days.map((d, i) => `<button class="dt${i === curDay ? " on" : ""}${i < st.first ? " off" : ""}${i === st.idx ? " now" : ""}" data-i="${i}" aria-pressed="${i === curDay}" aria-label="${esc(d.date)} 週${esc(d.dow)}"><b>${esc(d.date.split("/")[1])}</b><small>${esc(d.dow)}</small><em>${esc(dayInfo(d).title)}</em></button>`).join("");
+  $("#rail").innerHTML = T.days.map((d, i) => `<button class="dt${i === curDay ? " on" : ""}${i < st.first ? " off" : ""}${i === st.idx ? " now" : ""}" data-i="${i}" aria-pressed="${i === curDay}" aria-label="${esc(d.date)} 週${esc(d.dow)}${i === st.idx ? "，今天" : ""}"><b>${esc(d.date.split("/")[1])}</b><small>${esc(d.dow)}</small><em>${brk(dayInfo(d).title)}</em></button>`).join("");
 }
 function centerRail(smooth) {
   const rail = $("#rail"), b = $(".dt.on", rail); if (!b) return;
@@ -446,7 +381,7 @@ function setGroup(g) {
   renderRail(); renderDay(T.days[curDay]); updateBanners(); renderHome();
 }
 function initDays() {
-  $("#dayHead").innerHTML = `<div id="dayScene"></div><div class="dh" id="dayTitle"></div>`;
+  $("#dayHead").innerHTML = `<div id="dayScene"></div><div id="dayTitle"></div>`; sizes.observe($("#rail"));
   $("#rail").addEventListener("click", e => { const b = e.target.closest(".dt"); if (b) selectDay(+b.dataset.i, true); });
   $("#gsel").addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.dataset.g !== group) setGroup(b.dataset.g); });
   $("#dayView").addEventListener("click", e => {
@@ -484,7 +419,7 @@ function selectDay(i, anim) {
   // 換天：舊的行程淡出，新的再淡入（安靜一點，配合墨色風格）
   switching = true;
   const pg = $("#days"); pg.classList.add("leave");
-  setTimeout(() => { go(); scrollTo(0, 0); pg.classList.remove("leave"); switching = false; }, 180);
+  setTimeout(() => { go(); scrollTo(0, 0); pg.classList.remove("leave"); switching = false; }, 110);
 }
 // 導航：從目前位置搭大眾運輸過去
 const navUrl = q => "https://www.google.com/maps/dir/?api=1&travelmode=transit&destination=" + encodeURIComponent(q);
@@ -502,8 +437,7 @@ const cityOf = d => { const i = dayInfo(d); return i.wx || (/京都|kyoto/i.test
 function dayForecast(d) {
   const w = store.get("wx", null), x = w && w[cityOf(d)], k = x && x.daily ? x.daily.time.indexOf(isoOf(d)) : -1;
   if (k < 0) return null;
-  const [icon, text] = wx(x.daily.weather_code[k]);
-  return { icon, text, lo: Math.round(x.daily.temperature_2m_min[k]), hi: Math.round(x.daily.temperature_2m_max[k]), rain: x.daily.precipitation_probability_max[k] };
+  return { text: wx(x.daily.weather_code[k]), lo: Math.round(x.daily.temperature_2m_min[k]), hi: Math.round(x.daily.temperature_2m_max[k]), rain: x.daily.precipitation_probability_max[k] };
 }
 /* ---------- 價格：價格簿（prices.js）跟著行程文字走，每天自動比較單買和一日券 ---------- */
 const PB = window.PRICES || { rules: [], passes: [] };
@@ -561,7 +495,7 @@ function dayCost(d, items) {
 function costCard(d, items) {
   if (!PB.rules.length) return "";
   // 看「全部」而各組行程不同時，加在一起不是任何一個人的花費
-  if (group === "all" && items.some(it => itemGroups(it, d).length < GIDS.length)) return `<section class="cost"><h3 class="sec">今日交通・門票</h3><p class="hint">這天每組走的不一樣，選一組就會算出每個人的花費。</p></section>`;
+  if (group === "all" && items.some(it => itemGroups(it, d).length < GIDS.length)) return `<section class="cost"><h3 class="sec">交通和門票</h3><p class="hint">這天每組走的不一樣，選一組就會算出每個人的花費。</p></section>`;
   const c = dayCost(d, items);
   if (!c.single && !c.missing.length) return "";
   const nm = cb => cb.map(p => esc(p.name)).join(" ＋ ");
@@ -574,61 +508,59 @@ function costCard(d, items) {
     const b = c.best, d0 = b ? b.total - c.single : 0;
     adv = `<div class="pc-best plain"><b>單買最划算</b><p>${b ? `${nm(b.cb)} ${yen(b.pay)}，${d0 ? `比單買多 ${yen(d0)}` : "跟單買一樣，買不買都行"}` : "這天沒有適用的一日券"}</p></div>`;
   }
-  const miss = c.missing.length ? `<p class="pc-miss">${li("alert")} 還有 ${c.missing.length} 項沒有價格：${c.missing.map(esc).join("、")}</p>` : "";
-  return `<section class="cost"><h3 class="sec">今日交通・門票<small>每人${c.est ? "・含估計" : ""}</small></h3>
+  const miss = c.missing.length ? `<p class="pc-miss">還有 ${c.missing.length} 項沒有價格：${c.missing.map(esc).join("、")}</p>` : "";
+  return `<section class="cost"><h3 class="sec">交通和門票<small>一個人${c.est ? "，含估計" : ""}</small></h3>
     <dl class="cost-n"><div><dt>交通</dt><dd>${yen(c.trans)}</dd></div><div><dt>門票</dt><dd>${yen(c.tix)}</dd></div><div><dt>合計</dt><dd>${yen(c.single)}</dd></div></dl>
-    ${adv}${miss}<p class="src">票價查於 ${esc(PB.checked || "")}・行程改了會自動重算</p></section>`;
+    ${adv}${miss}<p class="src">票價查於 ${esc(PB.checked || "")}，行程改了會自動重算</p></section>`;
 }
 // 一項行程
 function itemHtml(it, k, d, ctx) {
   const st = !ctx.live ? "" : it === ctx.cur ? "now" : it === ctx.nxt ? "next" : toMin(it.t) != null && toMin(it.t) < ctx.nm ? "past" : "";
   const tags = [];
-  if (st === "now") tags.push(`<span class="tag live">進行中</span>`);
-  if (st === "next") tags.push(`<span class="tag next">下一個</span>`);
-  if (it.mode) tags.push(`<span class="tag">${esc(it.mode)}</span>`);
-  if (/會合|集合/.test(it.text)) tags.push(`<span class="tag meet">集合</span>`);
-  if (it.tbd) tags.push(`<span class="tag tbd">待定</span>`);
-  if (it.people) tags.push(`<span class="tag">${esc(it.people)}</span>`);
+  if (st === "now") tags.push(`<span class="live">現在</span>`);
+  if (st === "next") tags.push(`<span class="next">下一個</span>`);
+  if (/會合|集合/.test(it.text)) tags.push(`<span class="meet">集合</span>`);
+  if (it.tbd) tags.push(`<span>還沒確定</span>`);
+  if (it.people) tags.push(`<span>${esc(it.people)}</span>`);
   // 看「全部」時，標出這項是哪幾組的
   const only = group === "all" && itemGroups(it, d).length < GIDS.length ? `<p class="gs">${itemGroups(it, d).map(id => esc(gName(id))).join("、")}</p>` : "";
-  const time = it.t === "—" && tags.length ? "" : `<time>${esc(it.t)}</time>`;
+  const time = `<time>${it.t === "—" ? "" : esc(it.t)}</time>`;
   // 關門倒數
   let left = "";
   if (ctx.live && it.close && st !== "past") {
     const cm = closeMin(it.close), r = cm == null ? null : cm - ctx.nm;
-    if (r != null && r <= 0) left = `<span class="cdn over">已過</span>`;
+    if (r != null && r <= 0) left = `<span class="cdn over">已經過了</span>`;
     else if (r != null && r <= 120) left = `<span class="cdn${r <= 45 ? " warn" : ""}">還有 ${fmtDur(r)}</span>`;
   }
-  const { tag, more } = priceTag(priceOf(it)), name = brk(it.text, it.type === "spot" || it.type === "food" ? 15 : 19);
+  const { tag, more } = priceTag(priceOf(it)), name = brk(it.text);
   // 有價格標籤了，備註裡只寫「¥500」這種就不用再重複一次
   const nt = it.type === "move" ? cleanNote(it.note) : tag ? String(it.note || "").split(/[；，]/).filter(x => !/^\s*(約\s*)?¥[\d,]+\s*$/.test(x)).join("，") : it.note;
-  const node = it.type === "move" ? `<span class="nd">${li(MODE_I[it.mode] || "train")}</span>` : it.type === "food" ? `<span class="nd">${li("bowl")}</span>` : `<span class="nd ${it.type === "note" ? "dash" : "spot"}"></span>`;
   // 旅行當天按下去直接導航；出發前只是看地圖
   const url = it.map ? (ctx.live ? navUrl(it.map) : mapUrl(it.map)) : "";
-  const foot = it.close || url ? `<div class="mf">${it.close ? `<span class="close">${esc(it.close)}${left ? " " + left : ""}</span>` : ""}${url ? `<span class="go" aria-hidden="true">${ctx.live ? "路線" : "地圖"} ↗</span>` : ""}</div>` : "";
-  return `<li class="it t-${it.type}${st ? " lv-" + st : ""}" data-k="${k}" style="animation-delay:${80 + Math.min(k, 9) * 40}ms">
-    ${node}<div class="tm">${time}${tags.join("")}</div>${tag}
-    <div class="bd">${url ? `<a class="n" href="${url}" target="_blank" rel="noopener">${name}</a>` : `<p class="n">${name}</p>`}${only}${nt ? `<p class="sub">${esc(nt)}</p>` : ""}${foot}${more}</div></li>`;
+  const foot = it.close ? `<div class="mf"><span>${nb(it.close)}</span>${left}</div>` : "";
+  const mode = it.mode ? `<i>${esc(it.mode)}</i>` : "";
+  return `<li class="it t-${it.type}${st ? " lv-" + st : ""}${tags.length ? " hk" : ""}" data-k="${k}">
+    ${time}<div class="bd">${tag}${tags.length ? `<p class="k">${tags.join("")}</p>` : ""}${url ? `<a class="n" href="${url}" target="_blank" rel="noopener" title="${ctx.live ? "開路線" : "看地圖"}">${mode}${name}</a>` : `<p class="n">${mode}${name}</p>`}${only}${nt ? `<p class="sub">${nb(nt)}</p>` : ""}${foot}${more}</div></li>`;
 }
 function renderDay(d, quiet = false) {
   const di = T.days.indexOf(d), inf = dayInfo(d), g = groupInfo(), away = !!g && di < g.arrive, items = dayItems(d);
-  // 畫只在換天時重畫（每分鐘更新、切換組別時不要閃）
-  const sc = $("#dayScene");
-  if (sc.dataset.d !== d.date) { sc.dataset.d = d.date; sc.innerHTML = scene(d.date, { snow: 9, line: ART.day(d.icon) }); }
-  const f = dayForecast(d);
-  $("#dayTitle").innerHTML = `<div><p class="dh-k">${esc(d.date)} 週${esc(d.dow)}</p><h2>${away ? "還在台灣" : brk(inf.title, 9)}</h2></div>${seal("其" + (CN[di] || di + 1))}
-    <div class="dh-s">${away ? "" : `${/^[—-]?$/.test(inf.stay || "") ? "" : `<span>${li("bed")} ${esc(inf.stay)}</span>`}${inf.people ? `<span>${li("users")} ${esc(inf.people)}</span>` : ""}${f ? `<span>${f.icon} ${f.text} ${f.lo}–${f.hi}°${f.rain != null ? `・雨 ${f.rain}%` : ""}</span>` : ""}`}<button class="share" data-share="${esc(d.date)}">${li("share")} 分享</button></div>`;
-  // 今天：標出「進行中」、已經過去的項目，關門時間倒數
+  // 畫和標題只在換天、換標題時重畫（每分鐘更新時不要閃）
+  const sc = $("#dayScene"), title = away ? "還在台灣" : inf.title, f = dayForecast(d);
+  if (sc.dataset.d !== d.date) { sc.dataset.d = d.date; sc.innerHTML = plate((T.DAY_PRINTS || {})[d.date]); measure(sc); setTone(); }
+  const h = $("#dayTitle");
+  if (h.dataset.t !== d.date + title) { h.dataset.t = d.date + title; h.className = inked.has((T.DAY_PRINTS || {})[d.date]) ? "still" : ""; h.innerHTML = `<h2 class="lead-t" aria-label="${esc(title)}">${tate(title)}</h2><button class="share" data-share="${esc(d.date)}">分享這天</button><p class="dh-s"></p>`; }
+  put($(".dh-s", h), `<span><b>${esc(d.date)} 週${esc(d.dow)}</b></span>${away ? "" : `${/^[—-]?$/.test(inf.stay || "") ? "" : `<span>住 ${esc(inf.stay)}</span>`}${inf.people ? `<span>${esc(inf.people)}</span>` : ""}${f ? `<span>${f.text} ${deg(f.lo)}～${deg(f.hi)}°${f.rain != null ? `，雨 ${f.rain}%` : ""}</span>` : ""}`}`);
+  // 今天：標出「現在」、已經過去的項目，關門時間倒數
   const jn = jstNow(), nm = jn.getUTCHours() * 60 + jn.getUTCMinutes(), live = !away && di === tripState().idx;
   const timed = live ? items.filter(it => toMin(it.t) != null) : [];
   const ctx = { live, nm, cur: [...timed].reverse().find(it => toMin(it.t) <= nm), nxt: timed.find(it => toMin(it.t) > nm) };
-  const step = (i, cls, label) => T.days[i] ? `<button class="${cls}" data-jump="${i}">${label}<b>${brk(dayInfo(T.days[i]).title, 9)}</b></button>` : "";
+  const step = (i, cls, label) => T.days[i] ? `<button class="${cls}" data-jump="${i}">${label}<b>${brk(dayInfo(T.days[i]).title)}</b></button>` : "";
   const v = $("#dayView"), open = quiet ? $$("[aria-expanded=true]", v).map(b => b.closest(".it").dataset.k) : [];
   v.classList.toggle("quiet", quiet);
   v.innerHTML = (away
     ? `<div class="away"><p>${esc(T.days[g.arrive].date)} 才出發</p>${esc(g.name)}這天還沒到日本<br><button class="btn sm" data-jump="${g.arrive}">看 ${esc(T.days[g.arrive].date)} 的行程</button></div>`
     : `<div class="dcols"><ol class="tl">${items.map((it, k) => itemHtml(it, k, d, ctx)).join("")}</ol>${costCard(d, items)}</div>`) +
-    `<div class="dnav">${step(di - 1, "prev", `‹ 前一天　${T.days[di - 1] ? esc(T.days[di - 1].date) : ""}`)}${step(di + 1, "next", `後一天　${T.days[di + 1] ? esc(T.days[di + 1].date) : ""} ›`)}</div>`;
+    `<div class="dnav">${step(di - 1, "prev", `前一天 ${T.days[di - 1] ? esc(T.days[di - 1].date) : ""}`)}${step(di + 1, "next", `後一天 ${T.days[di + 1] ? esc(T.days[di + 1].date) : ""}`)}</div>`;
   open.forEach(k => { const b = $(`.it[data-k="${k}"] .pchip`, v); if (b) b.click(); });
 }
 
@@ -663,18 +595,18 @@ function initPrep() {
   const box = (el, key, title) => {
     const list = LISTS[key], done = list.filter(x => CHECKS[x.id]).length;
     el.innerHTML = `<h3 class="sec">${title}<small>${done} / ${list.length}</small></h3>` +
-      (list.length ? list.map(x => `<div class="ckrow"><label><input type="checkbox" data-id="${esc(x.id)}" ${CHECKS[x.id] ? "checked" : ""}><span>${esc(x.text)}</span></label>${CHECKS[x.id] ? `<i class="hanko${x.id === window.__justChecked ? " pop" : ""}" lang="ja" aria-hidden="true">済</i>` : ""}<button class="x" data-del="${key}:${esc(x.id)}" aria-label="刪除「${esc(x.text)}」">${li("x")}</button></div>`).join("") : `<div class="empty">清單是空的</div>`) +
+      (list.length ? list.map(x => `<div class="ckrow"><label><input type="checkbox" data-id="${esc(x.id)}" ${CHECKS[x.id] ? "checked" : ""}><span>${esc(x.text).replace(/[a-z\d-]+(\.[a-z\d-]+)+/gi, m => m.length < 25 ? `<span class="url">${m}</span>` : m)}</span></label><button class="x" data-del="${key}:${esc(x.id)}" aria-label="刪除「${esc(x.text)}」">${X}</button></div>`).join("") : `<div class="empty">清單是空的</div>`) +
       `<form class="addrow" data-add="${key}"><input class="in" maxlength="60" placeholder="新增一項" aria-label="新增到${title}"><button class="btn sm" type="submit">加入</button></form>`;
   };
   const render = window.__renderPrep = () => { box($("#todoBox"), "todo", "待辦清單"); box($("#shopBox"), "shopping", "待買清單"); if (window.__ready) updateBanners(); };
   render();
   $("#prep").addEventListener("change", e => {
     const id = e.target.dataset.id; if (!id) return;
-    CHECKS[id] = e.target.checked; window.__justChecked = e.target.checked ? id : null; store.set("checks", CHECKS); render(); window.__justChecked = null;
+    CHECKS[id] = e.target.checked; store.set("checks", CHECKS); render();
     const again = $(`[data-id="${CSS.escape(id)}"]`); again && again.focus({ preventScroll: true });
-    // 這張清單剛好全部打勾：蓋章
+    // 這張清單剛好全部打勾
     const key = LISTS.todo.some(x => x.id === id) ? "todo" : "shopping";
-    if (CHECKS[id] && LISTS[key].length && LISTS[key].every(x => CHECKS[x.id])) stampDone($(key === "todo" ? "#todoBox" : "#shopBox"));
+    if (CHECKS[id] && LISTS[key].length && LISTS[key].every(x => CHECKS[x.id])) toast(key === "todo" ? "待辦都完成了" : "要買的都買齊了");
   });
   $("#prep").addEventListener("submit", e => {
     const f = e.target.closest("[data-add]"); if (!f) return;
@@ -694,13 +626,13 @@ function initPrep() {
     LISTS[key] = LISTS[key].filter(x => x.id !== id); delete CHECKS[id];
     store.set("checks", CHECKS); save(); render();
   });
-  $("#taxiBox").innerHTML = `<h3 class="sec">給司機看</h3><p class="hint">搭計程車時點一下，把手機拿給司機看日文地址</p>
-    <div class="taxis">${dests.map(x => `<button data-taxi="${x.key}">${esc(x.label)}${li("car")}</button>`).join("")}</div>`;
+  $("#taxiBox").innerHTML = `<h3 class="sec">給司機看</h3><p class="hint">搭計程車時點一下，手機拿給司機看日文地址。</p>
+    <div class="taxis">${dests.map(x => `<button data-taxi="${x.key}">${esc(x.label)}</button>`).join("")}</div>`;
   $("#stayList").innerHTML = `<h3 class="sec">住宿</h3><div class="stays">${T.stays.map((s, i) => `
     <article class="stay">
       <p class="stay-d">${esc(s.date)}</p><h4>${esc(s.name)}</h4>
-      <ul><li>${li("pin")}${esc(s.addr)}</li><li>${li("train")}${esc(s.station)}</li><li>${li("clock")}${esc(s.time)}</li>${s.extra ? `<li>${li("alert")}${esc(s.extra)}</li>` : ""}</ul>
-      <div class="row2"><a class="btn sm" href="${mapUrl(s.map)}" target="_blank" rel="noopener">開啟地圖 ↗</a>${s.ja ? `<button class="btn sm" data-taxi="s${i}">給司機看</button>` : ""}</div>
+      <ul><li>${esc(s.addr)}</li><li>${esc(s.station)}</li><li>${esc(s.time)}</li>${s.extra ? `<li class="neg">${esc(s.extra)}</li>` : ""}</ul>
+      <div class="row2"><a class="btn sm" href="${mapUrl(s.map)}" target="_blank" rel="noopener">開地圖</a>${s.ja ? `<button class="btn sm" data-taxi="s${i}">給司機看</button>` : ""}</div>
     </article>`).join("")}</div>`;
   // 加到主畫面提示（手機才顯示；已經是 App 模式就不用）
   const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches, phone = matchMedia("(pointer: coarse)").matches;
@@ -708,7 +640,7 @@ function initPrep() {
     const ios = /iP(hone|ad|od)/.test(navigator.userAgent);
     $("#installHint").innerHTML = `<div class="inst"><img src="images/apple-touch-icon.png" alt="">
       <div><b>加到主畫面，像 App 一樣用</b><p>${ios ? "Safari 下方點「分享」→「加入主畫面」。" : "瀏覽器選單 →「加到主畫面」或「安裝應用程式」。"}沒網路時也打得開行程。</p></div>
-      <button class="x" id="hideInst" aria-label="關閉">${li("x")}</button></div>`;
+      <button class="x" id="hideInst" aria-label="關閉">${X}</button></div>`;
     $("#hideInst").onclick = () => { store.set("hideInstall", true); $("#installHint").innerHTML = ""; };
   }
 }
@@ -716,8 +648,7 @@ function initPrep() {
 /* =========================================================
    Money
    ========================================================= */
-const CATS = [["餐飲", li("bowl")], ["交通", li("train")], ["門票", li("ticket")], ["購物", li("bag")], ["住宿", li("bed")], ["其他", li("dots")]];
-const catIcon = c => (CATS.find(x => x[0] === c) || CATS[5])[1];
+const CATS = ["餐飲", "交通", "門票", "購物", "住宿", "其他"];
 const M = {
   me: store.get("me", ""),
   key: store.get("key", ""),
@@ -825,8 +756,8 @@ const Acct = {
 };
 window.__acctDirty = () => Acct.dirty();
 
-const fmtJ = n => "¥" + Math.round(n).toLocaleString();
-const fmtT = n => "NT$" + Math.round(n).toLocaleString();
+const fmtJ = n => (Math.round(n) < 0 ? "−" : "") + "¥" + Math.abs(Math.round(n)).toLocaleString();
+const fmtT = n => (Math.round(n) < 0 ? "−" : "") + "NT$" + Math.abs(Math.round(n)).toLocaleString();
 const toJ = (a, c) => c === "JPY" ? a : a / M.rate;
 const toT = (a, c) => c === "TWD" ? a : a * M.rate;
 const fmtOrig = (a, c) => c === "JPY" ? fmtJ(a) : "NT$" + (+a).toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -892,17 +823,18 @@ function refreshMoney() {
 function renderWho() {
   const w = $("#who");
   if (!Acct.logged()) { w.innerHTML = `<span>還沒登入：個人帳先存在這支手機，登入後會跟著帳號走</span>`; return; }
-  w.innerHTML = `<span><b>${esc(M.me)}</b>・資料跟著帳號同步</span>${!remote ? '<i class="pend">單機測試模式</i>' : ""}<button class="btn txt sm" id="rename">改名</button><button class="btn txt sm" id="logout">登出</button>`;
+  w.innerHTML = `<span><b>${esc(M.me)}</b>，資料跟著帳號同步</span>${!remote ? '<i class="pend">單機測試模式</i>' : ""}<button class="btn txt sm" id="rename">改名</button><button class="btn txt sm" id="logout">登出</button>`;
 }
 
 // 登入表單：封面、航班、記帳三個地方共用（送出在 initTabs 統一處理）
 function joinForm(msg) {
   return `<form class="join">
-    <h3>登入或建立帳號</h3>
-    <p class="hint">${esc(msg || "")}第一次輸入就是建立帳號；換手機時輸入同樣的暱稱和個人密碼，個人帳、清單和設定都會回來。</p>
-    <label class="fld"><span>暱稱（最多 30 字）</span><input class="in jName" maxlength="30" value="${esc(M.me)}" autocomplete="username"></label>
+    <h3>登入</h3>
+    <p class="hint">${esc(msg || "")}輸入之前用的暱稱和個人密碼，個人帳、清單和設定都會回來。第一次來就填想用的暱稱，會先問你要不要建立帳號。</p>
+    <label class="fld"><span>暱稱（最多 30 字）</span><input class="in jName" maxlength="30" value="${esc(M.me)}" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
     <label class="fld"><span>個人密碼（4–30 字，自己記得就好）</span><input class="in jPin" type="password" maxlength="30" autocomplete="current-password"></label>
     ${remote ? `<label class="fld"><span>團體密碼</span><input class="in jKey" type="password" value="${esc(M.key)}" autocomplete="off"></label>` : `<p class="hint">共用帳本還沒設定，現在是單機測試模式。</p>`}
+    <p class="join-q" role="alert" hidden></p>
     <button class="btn full pri" type="submit" data-join>登入</button>
   </form>`;
 }
@@ -943,7 +875,7 @@ function viewAdd() {
     <div class="amt${nt ? " nt" : ""}"><label><span>${nt ? "NT$" : "¥"}</span><input class="in" id="fAmt" type="number" inputmode="${nt ? "decimal" : "numeric"}" enterkeyhint="done" placeholder="0" aria-label="金額" value="${esc(f.amt ?? "")}"></label>
       <select class="in" id="fCur" aria-label="幣別"><option value="JPY" ${nt ? "" : "selected"}>日圓</option><option value="TWD" ${nt ? "selected" : ""}>台幣</option></select></div>
     <div class="quick">${(nt ? [100, 300, 500, 1000] : [500, 1000, 3000, 5000]).map(v => `<button class="chip" data-amt="${v}">${v.toLocaleString()}</button>`).join("")}</div>
-    <div class="fld"><span>分類</span><div class="cats">${CATS.map(([c, i]) => chip(f.cat === c, `data-cat="${c}"`, `${i}${c}`)).join("")}</div></div>
+    <div class="fld"><span>分類</span><div class="cats">${CATS.map(c => chip(f.cat === c, `data-cat="${c}"`, c)).join("")}</div></div>
     <label class="fld"><span>備註</span><input class="in" id="fNote" maxlength="40" placeholder="例如：一蘭拉麵" value="${esc(f.note || "")}"></label>
     <label class="fld"><span>日期</span><input class="in" id="fDate" type="date" value="${f.date || today()}"></label>
     ${shared}
@@ -970,18 +902,18 @@ function viewMine() {
     <p class="hint">我的總花費（含分帳份額）</p>
     <div class="big">${fmtJ(totJ)}<small>約 ${fmtT(totT)}</small></div>
     ${M.budget ? `<div class="bar"><i style="width:${pct}%"></i></div>
-      <p class="hint">預算 ${fmtT(M.budget)}・${totT > M.budget ? `<span class="neg">超支 ${fmtT(totT - M.budget)}</span>` : `剩 ${fmtT(M.budget - totT)}`}</p>` : `<p class="hint">在下面的設定填預算，這裡就會顯示還剩多少。</p>`}
-    ${list.length ? `<div class="mt">${CATS.filter(([c]) => byCat[c]).map(([c, i]) => `<div class="cat"><span>${i}${c}</span><div class="bar"><i style="width:${byCat[c] / maxCat * 100}%"></i></div><span class="v">${fmtJ(byCat[c])}</span></div>`).join("")}</div>` : ""}
+      <p class="hint">預算 ${fmtT(M.budget)}，${totT > M.budget ? `<span class="neg">超支 ${fmtT(totT - M.budget)}</span>` : `剩 ${fmtT(M.budget - totT)}`}</p>` : `<p class="hint">在下面的設定填預算，這裡就會顯示還剩多少。</p>`}
+    ${list.length ? `<div class="mt">${CATS.filter(c => byCat[c]).map(c => `<div class="cat"><span>${c}</span><div class="bar"><i style="width:${byCat[c] / maxCat * 100}%"></i></div><span class="v">${fmtJ(byCat[c])}</span></div>`).join("")}</div>` : ""}
   </section>
   <section class="m-b"><h3 class="sec">紀錄<small>${list.length} 筆</small></h3>
     ${list.length ? Object.keys(groups).map(d => {
       const sub = groups[d].reduce((s, r) => s + toJ(r.mine, r.currency), 0);
       return `<div class="dayh"><span>${d ? shortDate(d) : "—"}</span><span>${fmtJ(sub)}</span></div>` + groups[d].map(r => `
-        <div class="rec"><div class="ci">${catIcon(r.category)}</div>
+        <div class="rec">
           <div class="rt">${esc(r.note || r.category)}${r._pending ? '<i class="pend">待上傳</i>' : ""}
-            <small>${r.kind === "s" ? `分帳・${esc(r.payer)} 付 ${fmtOrig(r.amount, r.currency)}` : "個人"}</small></div>
+            <small>${r.note ? esc(r.category) + "，" : ""}${r.kind === "s" ? `分帳，${esc(r.payer)} 付 ${fmtOrig(r.amount, r.currency)}` : "個人"}</small></div>
           <div class="ra">${fmtOrig(r.mine, r.currency)}<small>約 ${r.currency === "JPY" ? fmtT(toT(r.mine, "JPY")) : fmtJ(toJ(r.mine, "TWD"))}</small></div>
-          ${r.kind === "p" ? `<button class="x" data-delp="${esc(r.id)}" aria-label="刪除「${esc(r.note || r.category)}」">${li("x")}</button>` : ""}
+          ${r.kind === "p" ? `<button class="x" data-delp="${esc(r.id)}" aria-label="刪除「${esc(r.note || r.category)}」">${X}</button>` : ""}
         </div>`).join("");
     }).join("") : `<div class="empty">還沒有紀錄。到「記一筆」輸入金額，這裡就會出現。</div>`}
   </section>
@@ -1033,11 +965,11 @@ function viewGroup() {
     <p class="hint mt">用最少的轉帳次數算出來的，台幣照你設定的匯率換算。</p>
   </section>
   <section class="m-b"><h3 class="sec">所有分帳紀錄<small>${recs.length} 筆</small></h3>
-    ${recs.length ? recs.map(r => `<div class="rec"><div class="ci">${catIcon(r.category)}</div>
+    ${recs.length ? recs.map(r => `<div class="rec">
       <div class="rt">${esc(r.note || r.category)}${r._pending ? '<i class="pend">待上傳</i>' : ""}
-        <small>${r.date ? shortDate(r.date) + "・" : ""}${esc(r.payer)} 付・分 ${Object.keys(r.split || {}).length} 人・${esc(r.createdBy)} 記</small></div>
+        <small>${r.date ? shortDate(r.date) + " " : ""}${esc(r.payer)} 付，分 ${Object.keys(r.split || {}).length} 人，${esc(r.createdBy)} 記</small></div>
       <div class="ra">${fmtOrig(r.amount, r.currency)}</div>
-      ${r.createdBy === M.me ? `<button class="x" data-dels="${esc(r.id)}" aria-label="刪除「${esc(r.note || r.category)}」">${li("x")}</button>` : ""}</div>`).join("") : `<div class="empty">還沒有分帳紀錄</div>`}
+      ${r.createdBy === M.me ? `<button class="x" data-dels="${esc(r.id)}" aria-label="刪除「${esc(r.note || r.category)}」">${X}</button>` : ""}</div>`).join("") : `<div class="empty">還沒有分帳紀錄</div>`}
   </section>
   <section class="m-c"><h3 class="sec">每個人的帳<small>${sv.members.length} 人</small></h3>
     <div class="bal h"><span>成員</span><span>先墊</span><span>應分攤</span><span>差額</span></div>
@@ -1063,7 +995,7 @@ async function saveRecord() {
   const base = { id: uid(), date: f.date || today(), amount, currency: f.cur, category: f.cat, note: (f.note || "").trim(), createdAt: Date.now() };
   if (f.kind === "p") {
     M.personal.push(base); store.set("personal", M.personal);
-    toast("已記到個人帳"); coinDrop();
+    toast("已記到個人帳");
   } else {
     if (!f.split.length) return toast("至少要分給一個人");
     let split;
@@ -1075,23 +1007,37 @@ async function saveRecord() {
     }
     const rec = { ...base, payer: f.payer || M.me, split, createdBy: M.me };
     M.pending.push({ action: "add", rec }); store.set("pending", M.pending);
-    toast("已記到分帳"); coinDrop();
+    toast("已記到分帳");
     sync(true);
   }
   M.form = { kind: f.kind, cur: f.cur, cat: f.cat, split: f.split, splitTouched: f.splitTouched, mode: "eq", payer: f.payer, date: f.date };
   renderMoney();
 }
 
+// 比對暱稱時不管大小寫、全形半形：手機會自動把第一個字母變大寫，電腦不會
+const nameKey = s => String(s).normalize("NFKC").trim().toLowerCase();
+// 名單裡沒有這個暱稱時先問一次，免得打錯字變成新帳號（改了暱稱就重來）
+function askNew(root, name) {
+  if (name) root.dataset.fresh = name; else delete root.dataset.fresh;
+  const q = $(".join-q", root); q.hidden = !name;
+  q.textContent = name ? `名單裡沒有「${name}」。以前登入過的話，先檢查暱稱有沒有打錯；第一次來的話，按下面的按鈕建立帳號。` : "";
+  $("[data-join]", root).textContent = name ? "建立新帳號" : "登入";
+}
 async function doJoin(root) {
-  const name = ($(".jName", root).value || "").trim(), pin = ($(".jPin", root).value || "").trim();
+  let name = ($(".jName", root).value || "").trim(); const pin = ($(".jPin", root).value || "").trim();
   if (!name) return toast("請輸入暱稱");
   if (pin.length < 4) return toast("個人密碼至少 4 個字");
   if (remote) { M.key = ($(".jKey", root).value || "").trim(); if (!M.key) return toast("請輸入團體密碼"); store.set("key", M.key); }
   const btn = $("[data-join]", root);
   if (btn) { if (btn.classList.contains("busy")) return; btn.classList.add("busy"); btn.textContent = "登入中"; }
-  const done = () => { if (btn && btn.isConnected) { btn.classList.remove("busy"); btn.textContent = "登入"; } };
+  const done = () => { if (btn && btn.isConnected) { btn.classList.remove("busy"); btn.textContent = root.dataset.fresh ? "建立新帳號" : "登入"; } };
   try {
-    const r = await api.post({ action: "join", name, pin });
+    let r = null;
+    if (root.dataset.fresh !== name) {
+      const l = await api.list(), all = l.members || [], hit = all.find(n => n === name) || all.find(n => nameKey(n) === nameKey(name));
+      if (!l.ok) r = l; else if (hit) name = hit; else { askNew(root, name); return done(); }
+    }
+    if (!r) r = await api.post({ action: "join", name, pin });
     done();
     if (!r.ok) { if (r.error === "密碼錯誤") { M.key = ""; store.set("key", ""); toast("團體密碼錯誤"); return; } return toast(r.error || "登入失敗"); }
     if (document.activeElement) document.activeElement.blur(); // 收起鍵盤，下面的畫面才會更新
@@ -1274,8 +1220,9 @@ async function seedItin() {
 /* =========================================================
    主頁：倒數或第幾天、下一站、今天的行程、工具、天氣、匯率、進度
    ========================================================= */
-const WX = { 0: [li("sun"), "晴"], 1: [li("partly"), "晴時多雲"], 2: [li("partly"), "多雲"], 3: [li("cloud"), "陰"], 45: [li("fog"), "霧"], 48: [li("fog"), "霧"], 51: [li("drizzle"), "毛毛雨"], 53: [li("drizzle"), "毛毛雨"], 55: [li("drizzle"), "毛毛雨"], 56: [li("rain"), "凍雨"], 57: [li("rain"), "凍雨"], 61: [li("rain"), "小雨"], 63: [li("rain"), "雨"], 65: [li("rain"), "大雨"], 66: [li("rain"), "凍雨"], 67: [li("rain"), "凍雨"], 71: [li("snow"), "小雪"], 73: [li("snow"), "雪"], 75: [li("snow"), "大雪"], 77: [li("snow"), "雪"], 80: [li("drizzle"), "陣雨"], 81: [li("rain"), "陣雨"], 82: [li("storm"), "大陣雨"], 85: [li("snow"), "陣雪"], 86: [li("snow"), "大陣雪"], 95: [li("storm"), "雷雨"], 96: [li("storm"), "雷雨"], 99: [li("storm"), "雷雨"] };
-const wx = c => WX[c] || [li("temp"), "—"];
+const WX = { 0: "晴", 1: "晴時多雲", 2: "多雲", 3: "陰", 45: "霧", 48: "霧", 51: "毛毛雨", 53: "毛毛雨", 55: "毛毛雨", 56: "凍雨", 57: "凍雨", 61: "小雨", 63: "雨", 65: "大雨", 66: "凍雨", 67: "凍雨", 71: "小雪", 73: "雪", 75: "大雪", 77: "雪", 80: "陣雨", 81: "陣雨", 82: "大陣雨", 85: "陣雪", 86: "大陣雪", 95: "雷雨", 96: "雷雨", 99: "雷雨" };
+const wx = c => WX[c] || "—";
+const deg = n => String(Math.round(n)).replace("-", "−");
 // now：主頁顯示現在天氣的城市；其他只用來查當天的預報
 const CITIES = [{ k: "kyoto", name: "京都", lat: 35.0116, lon: 135.7681, now: true }, { k: "osaka", name: "大阪", lat: 34.6937, lon: 135.5023, now: true }, { k: "nara", name: "奈良", lat: 34.6851, lon: 135.8048 }];
 const toMin = t => /^\d{1,2}:\d{2}$/.test(t) ? +t.split(":")[0] * 60 + +t.split(":")[1] : null;
@@ -1297,27 +1244,27 @@ async function fetchRate() {
   if (r.result !== "success" || !r.rates || !r.rates.TWD) throw new Error("rate");
   const out = { twd: r.rates.TWD, at: r.time_last_update_unix * 1000, got: Date.now() }; store.set("fx", out); return out;
 }
-// 最上面的畫：出發前是自己的第一天，旅行中是今天，結束後是最後一天
+// 最上面的畫：出發前是八坂神社的雪，旅行中是今天要去的地方
 function homeHero(st, day) {
-  const s = stageHtml(st), inf = dayInfo(day), i = T.days.indexOf(day);
-  const cap = st.before ? `<p>第一天・${esc(day.date)} 週${esc(day.dow)}・${esc(inf.title)}</p>` : st.after ? `<p>辛苦了。記得到記帳頁看結算建議。</p>` : `<h2>${brk(inf.title, 12)}</h2><p>${esc(day.date)} 週${esc(day.dow)}${/^[—-]?$/.test(inf.stay || "") ? "" : `・今晚住 ${esc(inf.stay)}`}</p>`;
-  return { key: day.date, art: scene(day.date, { line: ART.day(day.icon) }), text: `<div class="hero-t"><div class="hero-n ${s.cls}">${s.html}</div>${seal("其" + (CN[i] || i + 1))}</div><div class="hero-c">${cap}</div>` };
+  const key = st.before ? (T.PAGE_PRINTS || {}).home : (T.DAY_PRINTS || {})[day.date], inf = dayInfo(day);
+  const cap = st.before ? `<p>第一天 ${esc(day.date)} 週${esc(day.dow)}，${esc(inf.title)}</p>` : st.after ? `<p>辛苦了。記得到記帳頁看結算建議。</p>` : `<h3>${brk(inf.title)}</h3><p>${esc(day.date)} 週${esc(day.dow)}${/^[—-]?$/.test(inf.stay || "") ? "" : `，今晚住 ${esc(inf.stay)}`}</p>`;
+  return { key, stage: stage(st).map((x, i) => `<span style="--i:${i}">${x}</span>`).join(""), cap };
 }
 // 下一站：出發前（和飛行中）是自己的航班，旅行中是下一個行程
 function homeNext(st) {
   const f = st.flight, L = f.legs, a = L[0], z = L[L.length - 1], now = Date.now(), dep = Date.parse(a.dep), arr = Date.parse(z.arr);
   if (now < arr && (st.before || now >= dep)) {
     const eve = new Date(dep + 8 * 36e5 - 864e5), mins = Math.round((dep - now) / 6e4);
-    return `<button class="nx" data-flight="${T.flights.indexOf(f)}"><span class="nx-k"><b>${esc(f.date)} 週${esc(dowOf(f.date))}・${legNos(f)}</b><span>${now >= dep ? `飛行中，還有 ${fmtDur(Math.round((arr - now) / 6e4))}` : mins < 1440 ? `${fmtDur(mins)}後起飛` : "飛行過程 ›"}</span></span>
-      <span class="nx-fl"><span><time>${localT(a.dep, a.from)}</time><span>${esc(apName(a.from, a.fromT))}</span></span>${lineSvg()}<span class="r"><time>${localT(z.arr, z.to)}</time><span>${esc(apName(z.to, z.toT))}</span></span></span>
+    return `<button class="nx" data-flight="${T.flights.indexOf(f)}"><span class="nx-k"><b>${esc(f.date)} 週${esc(dowOf(f.date))}　${legNos(f)}</b><span>${now >= dep ? `飛行中，還有 ${fmtDur(Math.round((arr - now) / 6e4))}` : mins < 1440 ? `${fmtDur(mins)}後起飛` : "看飛行過程"}</span></span>
+      <span class="nx-fl"><span><time>${localT(a.dep, a.from)}</time><span>${esc(apName(a.from, a.fromT))}</span></span><span class="ln"></span><span class="r"><time>${localT(z.arr, z.to)}</time><span>${esc(apName(z.to, z.toT))}</span></span></span>
       ${st.before && st.early ? `<span class="nx-w">凌晨的班機，${eve.getUTCMonth() + 1}/${eve.getUTCDate()} 晚上就要到機場</span>` : ""}</button>`;
   }
   if (st.after) return "";
   const d = T.days[st.idx], jn = jstNow(), nm = jn.getUTCHours() * 60 + jn.getUTCMinutes();
   const timed = dayItems(d).filter(it => toMin(it.t) != null), nxt = timed.find(it => toMin(it.t) >= nm);
   if (!nxt) return `<div class="nx"><h3>今天的行程都走完了，好好休息</h3></div>`;
-  return `<div class="nx"><p class="nx-k"><b>下一站・${esc(nxt.t)}</b><span>還有 ${fmtDur(toMin(nxt.t) - nm)}</span></p><h3>${brk(nxt.text, 14)}</h3>${nxt.note ? `<p class="hint">${esc(nxt.type === "move" ? cleanNote(nxt.note) : nxt.note)}</p>` : ""}
-    ${nxt.map ? `<div class="row2"><a class="btn pri" target="_blank" rel="noopener" href="${navUrl(nxt.map)}">${li("nav")} 導航過去</a></div>` : ""}</div>`;
+  return `<div class="nx"><p class="nx-k"><b>下一站　${esc(nxt.t)}</b><span>還有 ${fmtDur(toMin(nxt.t) - nm)}</span></p><h3>${brk(nxt.text)}</h3>${nxt.note ? `<p class="hint">${esc(nxt.type === "move" ? cleanNote(nxt.note) : nxt.note)}</p>` : ""}
+    ${nxt.map ? `<div class="row2"><a class="btn pri" target="_blank" rel="noopener" href="${navUrl(nxt.map)}">導航過去</a></div>` : ""}</div>`;
 }
 function homeDay(st, day) {
   if (st.after) return "";
@@ -1326,26 +1273,26 @@ function homeDay(st, day) {
   const cur = live ? [...items].reverse().find(it => toMin(it.t) != null && toMin(it.t) <= nm) : null, show = live ? items.slice(Math.max(0, items.indexOf(cur))) : items.slice(0, 5);
   return `<h3 class="sec">${live ? "今天" : "第一天"}<small>${live && cur ? `接下來 ${show.length - 1} 個` : `${items.length} 個行程`}</small></h3><ol class="mini">${show.map(it => {
     const cls = it === cur ? "now" : "";
-    return `<li class="${cls}"><time>${esc(it.t)}</time><span>${brk(it.text, 16)}</span></li>`;
-  }).join("")}</ol><a class="btn txt lead" href="#" data-go="days">看完整行程 ›</a>`;
+    return `<li class="${cls}"><time>${esc(it.t)}</time><span>${brk(it.text)}</span></li>`;
+  }).join("")}</ol><a class="btn txt lead-a" href="#" data-go="days">看完整行程</a>`;
 }
 function homeWeather() {
   const w = store.get("wx", null), jp = `<small>日本現在 ${hhmm(jstNow())}</small>`;
-  if (!w || !w.kyoto) return `<h3 class="sec">天氣${jp}</h3><p class="hint">${homeFail.wx ? "目前連不上天氣服務，等一下再看" : ENSO + "讀取中…"}</p>`;
+  if (!w || !w.kyoto) return `<h3 class="sec">天氣${jp}</h3><p class="hint">${homeFail.wx ? "目前連不上天氣服務，等一下再看" : "讀取中"}</p>`;
   const city = c => {
     const d = w[c.k]; if (!d || !d.current) return "";
-    const [ic, tx] = wx(d.current.weather_code), t0 = Math.max(0, d.daily.time.indexOf(new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10)));
-    return `<div><h4>${c.name}</h4><div class="wx-n"><b>${Math.round(d.current.temperature_2m)}°</b>${ic}<span>${tx}<br>${Math.round(d.daily.temperature_2m_min[t0])}–${Math.round(d.daily.temperature_2m_max[t0])}°</span></div></div>`;
+    const tx = wx(d.current.weather_code), t0 = Math.max(0, d.daily.time.indexOf(new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10)));
+    return `<div><h4>${c.name}</h4><div class="wx-n"><b>${deg(d.current.temperature_2m)}°</b><span>${tx}<br>${deg(d.daily.temperature_2m_min[t0])}～${deg(d.daily.temperature_2m_max[t0])}°</span></div></div>`;
   };
   // 旅行日期進入預報範圍（16 天內）後，顯示那幾天的預報
   const trip = T.days.map(d => [d, dayForecast(d)]).filter(x => x[1]);
   return `<h3 class="sec">天氣${jp}</h3><div class="wx2">${CITIES.filter(c => c.now).map(city).join("")}</div>
-    ${trip.length ? `<div class="wxt"><p class="hint">旅行期間的預報</p><div class="wxd">${trip.map(([d, f]) => `<div>${esc(d.date)}${f.icon}<i>${f.lo}–${f.hi}°</i><span class="wet">${f.rain ?? "–"}%</span></div>`).join("")}</div></div>` : ""}
-    <p class="src">Open-Meteo・${new Date(w.at).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })} 更新${trip.length ? "" : "・出發前 16 天會出現旅行那幾天的預報"}</p>`;
+    ${trip.length ? `<div class="wxt"><p class="hint">旅行期間的預報</p><div class="wxd">${trip.map(([d, f]) => `<div>${esc(d.date)}<b>${/雪/.test(f.text) ? "雪" : /雨/.test(f.text) ? "雨" : /霧/.test(f.text) ? "霧" : /晴/.test(f.text) ? "晴" : "雲"}</b><i>${deg(f.lo)}～${deg(f.hi)}°</i>雨 ${f.rain ?? "–"}%</div>`).join("")}</div></div>` : ""}
+    <p class="src">Open-Meteo・${new Date(w.at).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })} 更新${trip.length || !tripState().before ? "" : "，出發前 16 天會出現旅行那幾天的預報"}</p>`;
 }
 function homeRate() {
   const fx = store.get("fx", null);
-  if (!fx) return `<h3 class="sec">匯率</h3><p class="hint">${homeFail.fx ? "目前連不上匯率服務，記帳先用自訂匯率" : ENSO + "讀取中…"}</p>`;
+  if (!fx) return `<h3 class="sec">匯率</h3><p class="hint">${homeFail.fx ? "目前連不上匯率服務，記帳先用自訂匯率" : "讀取中"}</p>`;
   const j = store.get("convJ", 10000), same = Math.abs(M.rate - fx.twd) < 0.0005;
   return `<h3 class="sec">匯率<small>1 日圓 = ${fx.twd.toFixed(4)} 台幣</small></h3>
     <div class="conv"><label><span>¥</span><input class="in" id="convIn" type="number" inputmode="decimal" aria-label="日圓金額" value="${j || ""}"></label><span aria-hidden="true">＝</span><output id="convOut">${fmtT((j || 0) * fx.twd)}</output></div>
@@ -1356,12 +1303,12 @@ function homeProgress(st) {
   const mf = T.flights.find(f => f.id === flightOf()[M.me]);
   const list = mineList(), sum = xs => xs.reduce((a, r) => a + toJ(r.mine, r.currency), 0), tot = sum(list);
   const td = jstNow().toISOString().slice(0, 10);
-  const row = (icon, label, value, go) => `<div class="kv"><span>${li(icon)}${label}</span>${go ? `<a href="#" data-go="${go}">${value} ›</a>` : `<b>${value}</b>`}</div>`;
+  const row = (label, value, go) => `<div class="kv"><span>${label}</span>${go ? `<a href="#" data-go="${go}">${value}</a>` : `<b>${value}</b>`}</div>`;
   return `<h3 class="sec">準備和花費</h3>
-    ${row("checklist", "待辦和待買", `完成 ${done} / ${all.length}`, "prep")}
-    ${Acct.logged() ? row("plane", "我的航班", mf ? `${esc(mf.date)} ${esc(mf.legs[0].no || "")}` : "還沒登記", "flights") : ""}
-    ${st.before ? "" : row("yen", "今天花了", fmtJ(sum(list.filter(r => r.date === td))))}
-    ${row("wallet", "到目前花了", `${fmtJ(tot)}`, "money")}
+    ${row("待辦和待買", `完成 ${done} / ${all.length}`, "prep")}
+    ${Acct.logged() ? row("我的航班", mf ? `${esc(mf.date)} ${esc(mf.legs[0].no || "")}` : "還沒登記", "flights") : ""}
+    ${st.before ? "" : row("今天花了", fmtJ(sum(list.filter(r => r.date === td))))}
+    ${row("到目前花了", `${fmtJ(tot)}`, "money")}
     ${M.budget ? `<div class="bar"><i style="width:${Math.min(100, tot * M.rate / M.budget * 100)}%"></i></div><p class="hint">預算剩 ${fmtT(Math.max(0, M.budget - tot * M.rate))}</p>` : ""}`;
 }
 // 訪客模式：提醒一下，隨時可以登入
@@ -1369,15 +1316,16 @@ const homeGuest = () => Acct.logged() ? "" : `<div class="guest"><span>你現在
 function renderHome() {
   const st = tripState(), day = T.days[st.before ? st.first : st.after ? T.days.length - 1 : st.idx];
   const h = homeHero(st, day), hero = $("#hHero");
-  if (hero.dataset.d !== h.key) { hero.dataset.d = h.key; hero.innerHTML = `<div class="hero">${h.art}<div id="heroText"></div></div>`; weatherFx(); }
-  put($("#heroText"), h.text);
+  if (hero.dataset.d !== String(h.key)) { hero.dataset.d = h.key; hero.innerHTML = `<div class="lead">${plate(h.key)}<h2 class="lead-t stage"></h2><div class="lead-c"></div></div>`; measure(hero); setTone(); $("#home").classList.toggle("snow", !!((T.PRINTS || {})[h.key] || {}).snow); }
+  if ($(".stage", hero)._html !== h.stage) { $(".stage", hero)._html = h.stage; $(".stage", hero).innerHTML = `<span class="tate l">${h.stage}</span>`; }
+  put($(".lead-c", hero), h.cap);
   put($("#hNext"), homeNext(st)); put($("#hGuest"), homeGuest()); put($("#hDay"), homeDay(st, day));
   put($("#hTools"), homeTools()); put($("#hWx"), homeWeather()); put($("#hFx"), homeRate()); put($("#hProg"), homeProgress(st));
   if ($("#app").classList.contains("on")) {
     // 太舊才重抓；失敗的話隔 10 分鐘再試
     const w = store.get("wx", null), fx = store.get("fx", null), now = Date.now();
     const due = (k, old) => old && now - (homeTry[k] || 0) > 10 * 6e4 && (homeTry[k] = now);
-    if (due("wx", !w || !w.nara || now - w.at > 30 * 6e4)) fetchWeather().then(() => { homeFail.wx = false; renderHome(); weatherFx(); if (!switching) renderDay(T.days[curDay], true); }).catch(() => { homeFail.wx = true; renderHome(); });
+    if (due("wx", !w || !w.nara || now - w.at > 30 * 6e4)) fetchWeather().then(() => { homeFail.wx = false; renderHome(); if (!switching) renderDay(T.days[curDay], true); }).catch(() => { homeFail.wx = true; renderHome(); });
     if (due("fx", !fx || now - (fx.got || fx.at) > 6 * 36e5)) fetchRate().then(() => { homeFail.fx = false; renderHome(); }).catch(() => { homeFail.fx = true; renderHome(); });
   }
   clearTimeout(homeTimer);
@@ -1462,7 +1410,7 @@ function openPhrases() {
 function showPhrase(gi, i) {
   const [zh, ja] = PHRASES[gi][1][i];
   openSheet(`<div class="phbig"><div class="ja" lang="ja">${esc(ja)}</div><div class="zh">${esc(zh)}</div>
-    <div class="row2"><button class="btn" data-tool="phrases">‹ 回列表</button><button class="btn xx-t">關閉</button></div></div>`, true);
+    <div class="row2"><button class="btn" data-tool="phrases">回列表</button><button class="btn xx-t">關閉</button></div></div>`, true);
   keepAwake(true);
 }
 
@@ -1478,9 +1426,9 @@ const SOS = [
 function openSos() {
   const s = stayTonight(), my = store.get("sosNote", "");
   openSheet(sheetHead("緊急求助", "點號碼直接撥打；沒網路也看得到") +
-    `<div class="sos">${SOS.map(([n, t, d], i) => `<a class="sosr${i < 2 ? " big" : ""}" href="tel:${n.replace(/[^\d+]/g, "")}"><span class="t">${esc(t)}</span><b>${esc(n)}</b><small>${esc(d)}</small>${li("phone")}</a>`).join("")}</div>
+    `<div class="sos">${SOS.map(([n, t, d], i) => `<a class="sosr${i < 2 ? " big" : ""}" href="tel:${n.replace(/[^\d+]/g, "")}"><span class="t">${esc(t)}</span><b>${esc(n)}</b><small>${esc(d)}</small></a>`).join("")}</div>
     <div class="shs">今晚住宿</div>
-    <div class="box"><b>${esc(s.name)}</b><div class="hint">${esc(s.addr)}</div>${s.ja && s.ja.tel ? `<a class="btn sm mt" href="tel:${esc(s.ja.tel.replace(/[^\d+]/g, ""))}">${li("phone")} ${esc(s.ja.tel)}</a>` : `<div class="hint">（住宿電話還沒填）</div>`}</div>
+    <div class="box"><b>${esc(s.name)}</b><div class="hint">${esc(s.addr)}</div>${s.ja && s.ja.tel ? `<a class="btn sm mt" href="tel:${esc(s.ja.tel.replace(/[^\d+]/g, ""))}">電話 ${esc(s.ja.tel)}</a>` : `<div class="hint">（住宿電話還沒填）</div>`}</div>
     <div class="shs">我的緊急聯絡（只存在這支手機）</div>
     <textarea class="in" id="sosNote" rows="3" maxlength="300" placeholder="例如：旅平險理賠 0800-…、信用卡掛失 …、家人電話">${esc(my)}</textarea>
     <div class="hint">地震、海嘯時：手機裝「Safety tips」App（日本觀光局官方）會有中文警報；聽從車站、飯店人員指示。</div>`);
@@ -1509,15 +1457,23 @@ async function shareDay(date) {
     await navigator.clipboard.writeText(`${text}\n${url}`); toast("連結已複製，貼到群組就好");
   } catch (e) { if (e && e.name !== "AbortError") toast("沒辦法分享，請手動複製網址"); }
 }
+// ---- 看整張畫：畫的是哪裡、誰畫的 ----
+function openPrint(k) {
+  const p = PRINTS[k]; if (!p) return;
+  openSheet(`${sheetHead(esc(shortTitle(p)), `${esc(p.by)}，${esc(p.year)}`)}<img class="pfull" src="${printSrc(k, true)}" alt="${esc(p.by)}《${esc(shortTitle(p))}》整張">
+    <p class="pnote">${esc(p.note)}</p><p class="src">《${esc(p.title)}》，<a href="https://dl.ndl.go.jp/pid/${esc(p.id)}" target="_blank" rel="noopener">日本國立國會圖書館</a>收藏，公有領域。</p>`);
+  // 沒網路又沒看過整張：先放頁面上那張裁切
+  $("#sheet .pfull").onerror = e => { e.target.onerror = null; e.target.src = printSrc(k); };
+}
 function homeTools() {
   const s = stayTonight();
   return `<h3 class="sec">工具</h3><div class="tgrid">
-    <a class="tool" href="${navUrl((s.ja && s.ja.addr) || s.map)}" target="_blank" rel="noopener">${li("home")}<b>回住宿</b><small>${esc(s.name.replace(/（.*?）/, ""))}</small></a>
-    <button class="tool" data-tool="driver">${li("car")}<b>給司機看</b><small>住宿的日文地址</small></button>
-    <button class="tool" data-tool="phrases">${li("chat")}<b>日文會話</b><small>點了拿給店員看</small></button>
-    <button class="tool" data-tool="sos">${li("sos")}<b>緊急求助</b><small>110、119、辦事處</small></button>
-    <button class="tool" data-tool="tips">${li("info")}<b>旅遊須知</b><small>退稅、現金、搭車</small></button>
-    <button class="tool" data-tool="share">${li("share")}<b>分享行程</b><small>傳到群組</small></button>
+    <a class="tool" href="${navUrl((s.ja && s.ja.addr) || s.map)}" target="_blank" rel="noopener"><b>回住宿</b><small>${esc(s.name.replace(/（.*?）/, ""))}</small></a>
+    <button class="tool" data-tool="driver"><b>給司機看</b><small>住宿的日文地址</small></button>
+    <button class="tool" data-tool="phrases"><b>日文會話</b><small>點一句拿給店員看</small></button>
+    <button class="tool red" data-tool="sos"><b>緊急求助</b><small>110、119、辦事處</small></button>
+    <button class="tool" data-tool="tips"><b>旅遊須知</b><small>退稅、現金、搭車</small></button>
+    <button class="tool" data-tool="share"><b>分享行程</b><small>傳到群組</small></button>
   </div>`;
 }
 function initTools() {
@@ -1533,17 +1489,18 @@ function initTools() {
       else if (k === "share") { const { idx } = tripState(); shareDay(T.days[idx >= 0 ? idx : curDay].date); }
       return;
     }
+    const pr = e.target.closest("[data-print]"); if (pr) { openPrint(pr.dataset.print); return; }
     const p = e.target.closest("[data-ph]"); if (p) { const [g, i] = p.dataset.ph.split(":").map(Number); showPhrase(g, i); return; }
     const sd = e.target.closest("[data-share]"); if (sd) shareDay(sd.dataset.share);
   });
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
   document.addEventListener("input", e => { if (e.target.id === "sosNote") store.set("sosNote", e.target.value); });
   // 沒網路時在上方提示（行程、住宿、會話卡都照樣能看）
-  const bar = document.createElement("div"); bar.className = "offline"; bar.innerHTML = `${li("wifioff")} 沒有網路，行程和住宿照樣能看`;
+  const bar = document.createElement("div"); bar.className = "offline"; bar.textContent = "沒有網路，行程和住宿照樣能看";
   document.body.appendChild(bar);
   const upd = () => bar.classList.toggle("on", !navigator.onLine);
   addEventListener("online", upd); addEventListener("offline", upd); upd();
-  // 旅行當天：每分鐘更新「進行中」和關門倒數（不重播進場動畫）
+  // 旅行當天：每分鐘更新「現在」和關門倒數（不重播進場動畫）
   setInterval(() => {
     if (document.hidden || !$("#days").classList.contains("on") || switching) return;
     if (tripState().idx === curDay) renderDay(T.days[curDay], true);
@@ -1561,72 +1518,15 @@ function initTools() {
 }
 
 /* =========================================================
-   動畫小品：頁首的畫、標題逐字浮現、數字滾動、墨暈、
-   天氣粒子、清單完成蓋章、記帳金幣
+   航班、準備、記帳的頁首：第一次打開才放上畫
    ========================================================= */
-const ENSO = `<svg class="enso" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1-8.2 5.3" pathLength="1"/></svg>`;
-// 切到航班、準備、記帳：第一次放上畫，每次重新畫一次線稿
 function drawHead(tab) {
-  const b = $(`.ph[data-b="${tab}"]`); if (!b) return;
-  if (!$(".scene", b)) b.insertAdjacentHTML("afterbegin", scene((T.PAGE_IMAGES || {})[tab], { cls: "still" }));
-  const old = $(".hart", b); if (old) old.remove();
-  b.insertAdjacentHTML("beforeend", ART.head(tab));
+  const b = $(`.ph[data-b="${tab}"]`); if (b && !$(".plate", b)) { b.insertAdjacentHTML("beforeend", plate((T.PAGE_PRINTS || {})[tab])); measure(b); }
 }
-// 數字從 0 滾到目標值
-function countUp(root) {
-  if (reduce) return;
-  $$("[data-count]", root).forEach(el => {
-    const n = +el.dataset.count; if (!(n > 0)) return;
-    const t0 = performance.now(), dur = 900;
-    const step = t => { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(n * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
-  });
-}
-// 主頁的畫：照今天住的城市的即時天氣下雪、下雨
-function weatherFx() {
-  const box = $("#hHero .scene"); if (!box) return;
-  const old = $(".wxfx", box); if (old) old.remove();
-  const w = store.get("wx", null); if (!w || Date.now() - w.at > 6 * 36e5) return;
-  const c = w[/京都|kyoto/i.test(stayTonight().name) ? "kyoto" : "osaka"], code = c && c.current ? c.current.weather_code : null; if (code == null) return;
-  const snow = [71, 73, 75, 77, 85, 86].includes(code), rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
-  if (!snow && !rain) return;
-  box.insertAdjacentHTML("beforeend", `<div class="wxfx ${snow ? "snow" : "rain"}" aria-hidden="true">${Array.from({ length: snow ? 22 : 28 }, () =>
-    `<i style="left:${(Math.random() * 100).toFixed(1)}%;--d:${(snow ? 8 + Math.random() * 7 : 1 + Math.random() * .7).toFixed(2)}s;--w:${(Math.random() * -14).toFixed(2)}s;--s:${(.5 + Math.random() * .8).toFixed(2)}"></i>`).join("")}</div>`);
-}
-// 清單全部完成：蓋一個大大的「済」
-function stampDone(box) {
-  if (!box) return;
-  box.insertAdjacentHTML("beforeend", `<div class="bigstamp" aria-hidden="true"><span lang="ja">済</span><small>全部完成</small></div>`);
-  box.classList.add("thud"); setTimeout(() => box.classList.remove("thud"), 400);
-  setTimeout(() => { const s = box.querySelector(".bigstamp"); if (s) s.classList.add("out"); }, 1600);
-  setTimeout(() => { const s = box.querySelector(".bigstamp"); if (s) s.remove(); }, 2200);
-}
-// 記一筆：小判掉進下方的「記帳」
-function coinDrop() {
-  const tab = $('#tabbar button[data-tab="money"]'); if (!tab) return;
-  const r = tab.getBoundingClientRect(), c = document.createElement("div");
-  c.className = "coindrop"; c.setAttribute("aria-hidden", "true");
-  c.innerHTML = `<svg viewBox="0 0 40 24"><ellipse cx="20" cy="12" rx="18" ry="10"/><path d="M12 12h16M20 6v12"/></svg><b lang="ja">チャリン</b>`;
-  c.style.left = (r.left + r.width / 2 - 20) + "px"; c.style.setProperty("--to", (r.top + 4) + "px");
-  document.body.appendChild(c); setTimeout(() => c.remove(), 1300);
-}
-// 進網站一會兒後，在背景先把每天的畫載好（存進離線快取，地鐵裡也看得到）；只載這個螢幕會用到的那種
-function prefetchDays() {
-  const wide = matchMedia("(min-width:1000px)").matches;
-  const go = () => Object.values(T.DAY_IMAGES || {}).forEach(im => { const i = new Image(); i.decoding = "async"; i.src = (wide && im.wide) || im.src; });
+// 進網站一會兒後，在背景先把每天的畫載好（存進離線快取，地鐵裡也看得到）
+function prefetchPrints() {
+  const go = () => [...Object.values(T.DAY_PRINTS || {}), ...Object.values(T.PAGE_PRINTS || {})].forEach(k => { const i = new Image(); i.decoding = "async"; i.src = printSrc(k); });
   setTimeout(() => ("requestIdleCallback" in window ? requestIdleCallback(go) : go()), 6000);
-}
-function initFx() {
-  prefetchDays();
-  // 標題每個字包起來，逐字浮現
-  $$(".ph h2").forEach(h => { h.setAttribute("aria-label", h.textContent); h.innerHTML = [...h.textContent].map((ch, i) => `<span class="ch" aria-hidden="true" style="--i:${i}">${esc(ch)}</span>`).join(""); });
-  // 按下去的墨暈
-  document.addEventListener("pointerdown", e => {
-    const el = e.target.closest(".tool,.btn,button.chip,.phr,.sosr,.tabbar button,.share,.taxis button"); if (!el) return;
-    const r = el.getBoundingClientRect(), s = Math.max(r.width, r.height) * 2.2, d = document.createElement("span");
-    d.className = "ripple"; d.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - r.left - s / 2}px;top:${e.clientY - r.top - s / 2}px`;
-    el.appendChild(d); setTimeout(() => d.remove(), 650);
-  }, { passive: true });
 }
 
 /* =========================================================
@@ -1635,11 +1535,11 @@ function initFx() {
 function updateBanners() {
   const set = (k, html) => put($(`[data-bs="${k}"]`), html);
   const out = T.flights.filter(f => !f.ret).length;
-  set("flights", `去程 <b>${out}</b> 班・回程 <b>${T.flights.length - out}</b> 班`);
+  set("flights", `去程 <b>${out}</b> 班，回程 <b>${T.flights.length - out}</b> 班`);
   const all = [...LISTS.todo, ...LISTS.shopping], done = all.filter(x => CHECKS[x.id]).length;
   set("prep", `完成 <b>${done}</b> / ${all.length}`);
   const tot = mineList().reduce((a, r) => a + toJ(r.mine, r.currency), 0);
-  set("money", `${M.me ? esc(M.me) + "・" : ""}我的花費 <b>${fmtJ(tot)}</b>`);
+  set("money", `${M.me ? esc(M.me) + "，" : ""}花了 <b>${fmtJ(tot)}</b>`);
 }
 
 /* =========================================================
@@ -1647,17 +1547,15 @@ function updateBanners() {
    ========================================================= */
 const hashDay = () => { try { const m = decodeURIComponent(location.hash).match(/^#d=(\d{1,2}\/\d{1,2})$/); return m ? T.days.findIndex(d => d.date === m[1]) : -1; } catch { return -1; } };
 function initTabs() {
-  const TABS = { home: "home", flights: "plane", days: "map", prep: "checklist", money: "wallet" };
-  $$("#tabbar [data-ic]").forEach(i => { i.innerHTML = li(TABS[i.dataset.ic]); });
   const show = tab => {
-    if (!TABS[tab]) tab = "home";
+    if (!$(`.page#${CSS.escape(tab)}`)) tab = "home";
     $$(".page").forEach(p => p.classList.toggle("on", p.id === tab));
     $$("#tabbar button").forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle("on", on); on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
     store.set("tab", tab);
     scrollTo(0, 0);
-    if (tab === "home") { renderHome(); countUp($("#hHero")); }
+    if (tab === "home") renderHome();
     if (tab === "days") centerRail(false);
-    drawHead(tab);
+    drawHead(tab); setTone();
   };
   $("#tabbar").addEventListener("click", e => { const b = e.target.closest("button"); if (b) show(b.dataset.tab); });
 
@@ -1665,13 +1563,13 @@ function initTabs() {
   const cover = $("#cover"), app = $("#app"), gate = $("#gate");
   // 分享的連結（…/#d=1/17）：進去後直接打開那一天
   let jump = hashDay();
-  const hint = () => { const d = T.days[jump]; $("#jumpTo").innerHTML = d ? `<div class="jumpto">分享給你的行程：${esc(d.date)} 週${esc(d.dow)}・${esc(d.title)}</div>` : ""; };
+  const hint = () => { const d = T.days[jump]; $("#jumpTo").innerHTML = d ? `<div class="jumpto">分享給你的行程：${esc(d.date)} 週${esc(d.dow)} ${esc(d.title)}</div>` : ""; };
   const eatHash = () => { if (location.hash) history.replaceState(null, "", location.pathname + location.search); };
   eatHash(); hint();
   const goIn = () => {
     cover.classList.add("gone");
     setTimeout(() => {
-      cover.style.display = "none"; window.__stopRain && window.__stopRain();
+      cover.style.display = "none";
       app.classList.add("on");
       if (jump >= 0) { show("days"); selectDay(jump, false); jump = -1; } else show("home");
     }, 380);
@@ -1695,11 +1593,12 @@ function initTabs() {
   window.__afterLogin = () => { if (gate.classList.contains("on")) { gate.classList.remove("on"); gate.innerHTML = ""; goIn(); } };
   // 登入表單（封面、航班、記帳共用）
   document.addEventListener("submit", e => { const f = e.target.closest(".join"); if (f) { e.preventDefault(); doJoin(f); } });
+  document.addEventListener("input", e => { const f = e.target.matches(".jName") && e.target.closest(".join"); if (f && f.dataset.fresh) askNew(f, ""); });
 }
 
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
-initDays(); initHero(); initFlights(); initPrep(); initMoney(); initHome(); initTools(); initFx(); initTabs();
+initDays(); initHero(); initFlights(); initPrep(); initMoney(); initHome(); initTools(); initTabs(); prefetchPrints();
 window.__ready = true; updateBanners();
 loadItin();
-$("#foot").innerHTML = `行程以試算表為準，隨時會改<br>資料更新 ${esc(T.updated)}・${esc(window.APP_VER || "")}`;
+$("#foot").innerHTML = `行程以試算表為準，隨時會改${PRINTS.yodo ? `<br>封面是${esc(PRINTS.yodo.by)}的<button class="ft" data-print="yodo">〈${esc(shortTitle(PRINTS.yodo))}〉</button>` : ""}<br>資料更新 ${esc(T.updated)}，${esc(window.APP_VER || "")}`;
 })();

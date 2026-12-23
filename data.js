@@ -8,32 +8,57 @@ window.TRIP = {
   cover: { title: "京都・大阪", sub: "九天八夜" },   // 封面的直書標題
   range: "2027.1.13 – 1.21",
   departAt: "2027-01-13T01:55:00+08:00",
-  updated: "2026-12-22",
+  updated: "2026-12-23",
 
   // 共用帳本：Google Apps Script 部署後的網址（設定步驟見 README）
   SHEET_URL: "https://script.google.com/macros/s/AKfycbwOpjTe9wPVYV4QP1Sl7c1Rf0TN4n66Gn96t36PQorv4yIU3pHELckhgYSiupUTiuOdvA/exec",
 
-  // 每天的水墨畫。src 是手機用的近景（4:3），wide 是電腦用的橫幅（可以不填，會用 src）
-  // pos 是要對準的位置（主體偏左右時才填）；某天沒有圖，就自動顯示 art.js 的金色線稿
-  // 封面不在這裡：直接換掉 images/cover.jpg（手機）和 images/cover-w.webp（電腦）
-  DAY_IMAGES: {
-    "1/13": { src: "images/days/0113.webp", wide: "images/days/0113-w.webp" },
-    "1/14": { src: "images/days/0114.webp", wide: "images/days/0114-w.webp" },
-    "1/15": { src: "images/days/0115.webp", wide: "images/days/0115-w.webp" },
-    "1/16": { src: "images/days/0116.webp", wide: "images/days/0116-w.webp" },
-    "1/17": { src: "images/days/0117.webp", wide: "images/days/0117-w.webp" },
-    "1/18": { src: "images/days/0118.webp", wide: "images/days/0118-w.webp" },
-    "1/19": { src: "images/days/0119.webp", wide: "images/days/0119-w.webp" },
-    "1/20": { src: "images/days/0120.webp", wide: "images/days/0120-w.webp" },
-    "1/21": { src: "images/days/0121.webp", wide: "images/days/0121-w.webp" }
+  // 每一頁的畫：浮世繪，畫的就是那天要去的地方。原圖都在日本國立國會圖書館，公有領域
+  // 圖檔在 images/prints/：名稱.webp 是頁面上的裁切，名稱-f.webp 是點開看的整張
+  // tall：整張直幅（2:3）；沒寫的是裁過的（3:4）。snow：主頁用這張畫的時候，整頁跟著下雪
+  // title：系列名　畫名；id：國會圖書館的編號（dl.ndl.go.jp/pid/編號）；note：點開畫時的說明
+  PRINTS: {
+    yodo: { by: "歌川廣重", year: "約 1834 年", id: "1303491", title: "京都名所之內　淀川",
+      note: "以前京都和大阪之間坐船往來，半路上會有小船靠過來賣吃的，畫的就是這一段。1/17 去競馬場下車的淀站，就在這條水路旁邊。" },
+    gion: { snow: true, by: "歌川廣重", year: "約 1834 年", id: "1303500", title: "京都名所之內　祇園社雪中",
+      note: "祇園社就是現在的八坂神社，1868 年才改名，鳥居上的「感神院」是舊名。1/17 早上看完日出會走到這裡。" },
+    nanzenji: { by: "長谷川貞信", year: "約 1870 年", id: "1304824", title: "都名所之內　南禪寺大燈爐",
+      note: "南禪寺三門前的大石燈籠，1628 年三門重建時立的，現在還在。1/13 從哲學之道走過來就會看到。" },
+    yase: { by: "歌川廣重", year: "約 1834 年", id: "1303493", title: "京都名所之內　八瀨之里",
+      note: "八瀨的女人把柴頂在頭上趕路。叡山電車在寶池站分成兩條：1/14 要搭的往鞍馬，另一條的終點就是八瀨。" },
+    hira: { tall: true, by: "歌川廣重", year: "1857 年", id: "1303465", title: "近江八景　比良暮雪",
+      note: "傍晚的比良山和琵琶湖，是近江八景裡唯一的雪景。1/15 去白鬚神社坐的湖西線，就從比良山腳下經過。" },
+    arashiyama: { by: "歌川廣重", year: "1853 年", id: "1308302", title: "六十餘州名所圖會　山城 嵐山渡月橋",
+      note: "橋是嵐山的渡月橋，河上有人撐著木筏。保津川遊船的終點就在橋的上游，下船後會走過這座橋。" },
+    kiyomizu: { by: "歌川廣重", year: "約 1834 年", id: "1303498", title: "京都名所之內　清水",
+      note: "山上是清水寺的本堂和舞台。本堂是 1633 年重建的，1/17 看日出站的就是同一座舞台。" },
+    kasuga: { tall: true, by: "川瀨巴水", year: "1921 年", id: "2592076", title: "旅みやげ第二集　奈良春日神社",
+      note: "朱紅的社殿、成排的石燈籠，還有兩隻鹿。1/18 餵完鹿、看完大佛，最後就走到春日大社。" },
+    dotonbori: { by: "歌川廣重", year: "約 1834 年", id: "1303487", title: "浪花名所圖會　道頓堀之圖",
+      note: "對岸插旗子的都是戲院，道頓堀從江戶時代就是看戲的地方。1/19 的忍者體驗和晚餐都在這一帶。" },
+    tsuyu: { by: "長谷川貞信", year: "約 1870 年", id: "1304786", title: "浪花百景之內　露之天神",
+      note: "露天神社，也叫お初天神，離阪急大阪梅田站走路 5 分鐘。1703 年有一對戀人在這裡殉情，後來寫成名劇《曾根崎心中》。" },
+    izumi: { tall: true, by: "歌川廣重", year: "1853 年", id: "1308305", title: "六十餘州名所圖會　和泉 高師之濱",
+      note: "大阪灣南邊的海岸，古人常寫進和歌裡。1/21 從難波坐南海電車去關西機場，會經過這一帶。" },
+    hakkenya: { by: "歌川廣重", year: "約 1834 年", id: "1303484", title: "浪花名所圖會　八軒家著船之圖",
+      note: "以前從京都坐船到大阪，就在八軒家這個碼頭下船，現在的天滿橋站旁邊。" },
+    junkei: { by: "歌川廣重", year: "約 1834 年", id: "1303482", title: "浪花名所圖會　順慶町夜見世之圖",
+      note: "大阪順慶町晚上的攤販，點著燈籠做生意。" },
+    dojima: { by: "歌川廣重", year: "約 1834 年", id: "1303483", title: "浪花名所圖會　堂島米市",
+      note: "大阪堂島的米市場，1730 年就有官方認可的期貨交易。收市後還有人不肯走，只好提水來潑，畫的就是這一幕。" }
   },
-  // 航班、準備、記帳的頁首用哪一天的畫
-  PAGE_IMAGES: { flights: "1/21", prep: "1/14", money: "1/19" },
+  // 每張畫的顏色：[天色, 紙色]。天色是畫最上面那一條的顏色，給選日期的那一列；紙色給整頁
+  // 天空往旁邊延伸的圖在 images/sky/名稱.webp，最上面和最下面的顏色跟這裡一樣，換顏色時要一起換
+  TONES: {
+    gion: ["#27232b", "#cdd6d8"], nanzenji: ["#0d3269", "#ebe4ca"], yase: ["#e7ad61", "#f3e3bd"], hira: ["#113b64", "#eedabd"],
+    arashiyama: ["#406875", "#f1dac3"], kiyomizu: ["#03295f", "#efdfc6"], kasuga: ["#39738b", "#dedec6"], dotonbori: ["#333237", "#ebdcb8"],
+    tsuyu: ["#80a7b3", "#e4e5cd"], izumi: ["#676c68", "#f5e5be"], hakkenya: ["#032b5e", "#dae1d2"], junkei: ["#28252b", "#ddd3d2"],
+    dojima: ["#a6806c", "#f0dbb6"]
+  },
+  // 哪一天、哪一頁用哪張（封面的圖檔另外寫在 index.html）
+  DAY_PRINTS: { "1/13": "nanzenji", "1/14": "yase", "1/15": "hira", "1/16": "arashiyama", "1/17": "kiyomizu", "1/18": "kasuga", "1/19": "dotonbori", "1/20": "tsuyu", "1/21": "izumi" },
+  PAGE_PRINTS: { home: "gion", flights: "hakkenya", prep: "junkei", money: "dojima" },
 
-  // 行程修改：網站會自動把這些列寫進試算表（每個 id 只寫一次，會整天取代）
-  ITIN_PATCHES: [],
-
-  // 組別：行程頁可以切換「看誰的行程」，每組只看到自己的安排
   groups: [
     { id: "kyoto", name: "京都組", desc: "我們 3 人＋1/14 會合 1 人", arrive: 0 },
     { id: "osk15", name: "1/15 大阪組", desc: "IT212・2 人", arrive: 2 },
@@ -69,19 +94,19 @@ window.TRIP = {
 
   // 每天固定的設定。標題、住宿、行程內容都在試算表，這裡平常不用動
   // g：這天預設是哪一組的（沒填＝全部）；wx：看哪個城市的天氣（kyoto、osaka、nara）
-  // icon：畫載入失敗時用的線稿；alt：某一組這天的標題、住宿、人數不一樣時填
+  // alt：某一組這天的標題、住宿、人數不一樣時填
   days: [
-    { date: "1/13", dow: "三", wx: "kyoto", icon: "plane", g: ["kyoto"] },
-    { date: "1/14", dow: "四", wx: "kyoto", icon: "torii", g: ["kyoto"] },
-    { date: "1/15", dow: "五", wx: "kyoto", icon: "torii2", g: ["kyoto"],
+    { date: "1/13", dow: "三", wx: "kyoto", g: ["kyoto"] },
+    { date: "1/14", dow: "四", wx: "kyoto", g: ["kyoto"] },
+    { date: "1/15", dow: "五", wx: "kyoto", g: ["kyoto"],
       alt: { osk15: { title: "抵達關西 → 京都", stay: "京都麗嘉皇家酒店", people: "2 人" } } },
-    { date: "1/16", dow: "六", wx: "kyoto", icon: "boat",
+    { date: "1/16", dow: "六", wx: "kyoto",
       alt: { osk15: { title: "保津川遊船 → 搬去大阪", people: "6 人 → 全員" }, osk16: { title: "抵達大阪 → 全員會合", people: "2 人 → 全員", wx: "osaka" } } },
-    { date: "1/17", dow: "日", wx: "kyoto", icon: "fox" },
-    { date: "1/18", dow: "一", wx: "nara", icon: "deer" },
-    { date: "1/19", dow: "二", wx: "osaka", icon: "ninja" },
-    { date: "1/20", dow: "三", wx: "osaka", icon: "fall" },
-    { date: "1/21", dow: "四", wx: "osaka", icon: "plane2" }
+    { date: "1/17", dow: "日", wx: "kyoto" },
+    { date: "1/18", dow: "一", wx: "nara" },
+    { date: "1/19", dow: "二", wx: "osaka" },
+    { date: "1/20", dow: "三", wx: "osaka" },
+    { date: "1/21", dow: "四", wx: "osaka" }
   ],
 
   todo: [

@@ -47,9 +47,17 @@ async function check() {
   if (vers.size !== 1) bad.push(`版本號不一致：${[...vers].join("、")}（執行 release 會全部換成同一個）`);
   // 2 檔案都在
   const refs = [...read("index.html").matchAll(/(?:src|href|srcset)="([^":]+?)(?:\?v=\d+)?"/g), ...read("sw.js").matchAll(/"\.\/([^"?]+)(?:\?v=\d+)?"/g)].map(m => m[1]).filter(f => !f.startsWith("#"));
-  const imgs = Object.values(T.DAY_IMAGES || {}).flatMap(i => [i.src, i.wide]).filter(Boolean);
+  const imgs = Object.keys(T.PRINTS || {}).flatMap(k => [`images/prints/${k}.webp`, `images/prints/${k}-f.webp`]);
   for (const f of new Set([...refs, ...imgs])) if (!existsSync(join(ROOT, f))) bad.push(`找不到檔案：${f}`);
-  for (const [k, d] of Object.entries(T.PAGE_IMAGES || {})) if (!T.DAY_IMAGES[d]) bad.push(`PAGE_IMAGES.${k} 用到的 ${d} 沒有圖`);
+  for (const [k, p] of Object.entries({ ...T.DAY_PRINTS, ...T.PAGE_PRINTS })) if (!T.PRINTS[p]) bad.push(`${k} 用到的畫「${p}」不在 PRINTS`);
+  for (const d of T.days) if (!T.DAY_PRINTS[d.date]) note.push(`${d.date} 沒有畫`);
+  // 每張用到的畫都要有天色、紙色和往旁邊延伸的天空
+  const color = c => /^#[\da-f]{6}$/.test(c || "");
+  for (const p of new Set(Object.values({ ...T.DAY_PRINTS, ...T.PAGE_PRINTS }))) {
+    if (!color(T.TONES?.[p]?.[0]) || !color(T.TONES?.[p]?.[1])) bad.push(`TONES 沒有「${p}」的顏色`);
+    if (!existsSync(join(ROOT, `images/sky/${p}.webp`))) bad.push(`沒有天空圖 images/sky/${p}.webp（執行 python tools/sky.py ${p}）`);
+    if (!read("sw.js").includes(`images/sky/${p}.webp`)) bad.push(`sw.js 的 PICS 少了 images/sky/${p}.webp，沒網路時會看不到`);
+  }
   // 3 航班：時間順序、每組第一天要跟航班同一天
   for (const f of T.flights) {
     f.legs.forEach((l, i) => { if (new Date(l.arr) <= new Date(l.dep) || (i && new Date(l.dep) <= new Date(f.legs[i - 1].arr))) bad.push(`航班 ${l.no} 的時間順序不對`); });

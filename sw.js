@@ -1,13 +1,18 @@
 // 離線快取：沒網路時也能打開行程、航班、住宿
 // 版本號用 node tools/site.mjs release 一次換掉，不用手動改
-const VER = "kt-v2026122201";
-const IMG = "kt-images", FONT = "kt-fonts"; // 畫和字型不跟著版本清掉，換版本時不用重新下載
+const VER = "kt-v2026122306";
+const IMG = "kt-images-3", FONT = "kt-fonts"; // 畫和字型不跟著版本清掉，換版本時不用重新下載
 // 一定要先存的檔案：打開網頁就會用到的
 const CORE = [
-  "./index.html", "./styles.css?v=2026122201", "./data.js?v=2026122201", "./itin.js?v=2026122201", "./art.js?v=2026122201",
-  "./prices.js?v=2026122201", "./app.js?v=2026122201", "./manifest.webmanifest"
+  "./index.html", "./styles.css?v=2026122306", "./data.js?v=2026122306", "./itin.js?v=2026122306", "./coast.js?v=2026122306",
+  "./prices.js?v=2026122306", "./app.js?v=2026122306", "./manifest.webmanifest"
 ];
-const PICS = ["./images/cover.jpg", "./images/icon-192.png", "./images/apple-touch-icon.png"];
+const PICS = [
+  "./images/prints/yodo.webp", "./images/icon-192.png", "./images/apple-touch-icon.png", "./images/paper.webp", "./images/snow.webp", "./images/water.webp",
+  "./images/sky/gion.webp", "./images/sky/nanzenji.webp", "./images/sky/yase.webp", "./images/sky/hira.webp", "./images/sky/arashiyama.webp",
+  "./images/sky/kiyomizu.webp", "./images/sky/kasuga.webp", "./images/sky/dotonbori.webp", "./images/sky/tsuyu.webp", "./images/sky/izumi.webp",
+  "./images/sky/hakkenya.webp", "./images/sky/junkei.webp", "./images/sky/dojima.webp", "./images/sky/yodo.webp"
+];
 
 self.addEventListener("install", e => {
   e.waitUntil((async () => {
