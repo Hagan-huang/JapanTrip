@@ -8,7 +8,7 @@ window.TRIP = {
   cover: { title: "京都・大阪", sub: "九天八夜" },   // 封面的直書標題
   range: "2027.1.13 – 1.21",
   departAt: "2027-01-13T01:55:00+08:00",
-  updated: "2026-12-23",
+  updated: "2026-12-24",
 
   // 共用帳本：Google Apps Script 部署後的網址（設定步驟見 README）
   SHEET_URL: "https://script.google.com/macros/s/AKfycbwOpjTe9wPVYV4QP1Sl7c1Rf0TN4n66Gn96t36PQorv4yIU3pHELckhgYSiupUTiuOdvA/exec",
@@ -145,6 +145,22 @@ window.TRIP = {
     { id: "yen", text: "日圓現金（屋台、錢湯常只收現金）" },
     { id: "esim", text: "日本網卡或 eSIM" },
     { id: "shoes", text: "防滑的鞋（鞍馬、貴船可能積雪）" }
+  ],
+
+  // 行李清單：一月的京都、鞍馬可能下雪，也有三次泡湯
+  bag: [
+    { id: "b-pass", text: "護照（效期六個月以上），另外拍一張存手機" },
+    { id: "b-card", text: "信用卡兩張、台灣金融卡（出發前開通跨國提款）" },
+    { id: "b-power", text: "行動電源、充電線（行動電源只能放隨身行李）" },
+    { id: "b-plug", text: "三孔插頭的轉接頭（日本插座只有兩孔）" },
+    { id: "b-coat", text: "厚外套、毛帽、手套、圍巾" },
+    { id: "b-inner", text: "發熱衣、厚襪子" },
+    { id: "b-umb", text: "摺疊傘" },
+    { id: "b-onsen", text: "泡湯的小毛巾、替換衣物（梅湯、船岡溫泉、Spa World）" },
+    { id: "b-med", text: "常用的藥、腸胃藥、OK 繃" },
+    { id: "b-wash", text: "牙刷、保養品、護唇膏（隨身液體每瓶 100 ml 以下）" },
+    { id: "b-bag", text: "摺疊購物袋、裝垃圾的塑膠袋" },
+    { id: "b-lens", text: "眼鏡或隱形眼鏡、藥水" }
   ],
 
   // 給司機看的目的地（住宿以外）

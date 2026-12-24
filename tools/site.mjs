@@ -1,10 +1,11 @@
 // 網站維護小工具（電腦要先裝 Node.js；在專案資料夾裡執行）
-//   node tools/site.mjs sync      從試算表抓最新行程，更新 itin.js（第一次打開、沒網路時用的快照）
-//   node tools/site.mjs check     上線前檢查：檔案、版本號、行程格式、沒有價格的項目
+//   node tools/site.mjs sync      從試算表抓最新行程，更新 itin.js（第一次打開、沒網路時用的快照），補上標題字型少的字
+//   node tools/site.mjs check     上線前檢查：檔案、版本號、行程格式、沒有價格的項目、流量
 //   node tools/site.mjs release   換新版本號，大家的手機才會拿到新檔案（上線前最後一步）
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = f => readFileSync(join(ROOT, f), "utf8");
@@ -20,6 +21,15 @@ async function fetchItin() {
   const d = await r.json();
   if (!d.ok || !d.items?.length) throw new Error("試算表沒有回傳行程");
   return { days: d.days, items: d.items };
+}
+
+// 標題字型只下載 index.html 裡 text= 列出來的字（英文、數字、標點全部都有）。網站用標題字型寫、卻沒列進去的有哪些：程式和網頁裡的標題，還有資料裡的行程、組別、住宿、航班、機場、計程車、畫名、票券、路線圖上的地名
+const TEXT = /(Cactus\+Classical\+Serif&amp;text=)([^&"]*)/;
+function lackChars(itin) {
+  const h = read("index.html"), have = [...h.matchAll(/&amp;text=([^&"]*)/g)].map(m => decodeURIComponent(m[1])).join(""), G = load("geo.js").GEO, of = (list, k) => Object.values(list).map(x => x[k]);
+  const heads = [...(h + read("app.js")).matchAll(/<(h[1-4])\b[^>]*>(.*?)<\/\1>|sheetHead\((".*?")/g)].map(m => (m[2] || m[3] || "").replace(/<small>.*?<\/small>|<[^>]*>/g, "").replace(/\$\{[^"`]*?\}/g, ""));
+  const used = [heads, T.title, Object.values(T.cover), of(itin.days, "title"), of(itin.items, "text"), of(T.groups, "name"), of(T.stays, "name"), of(T.flights, "who"), of(T.airports, "name"), of(T.taxi, "label"), of(T.PRINTS, "title").map(x => x.split("　").pop()), of(load("prices.js").PRICES.passes, "name"), [G.places, G.hills, G.rivers].map(L => of(L, 0))].flat(9).join("");
+  return [...new Set(used)].filter(c => c > "\x7f" && /[\p{L}\p{N}\p{P}\p{Sc}]/u.test(c) && !have.includes(c)).sort().join("");
 }
 
 async function sync() {
@@ -38,6 +48,8 @@ ${rows(d.items)}
 };
 `);
   console.log(`itin.js 已更新：${d.days.length} 天、${d.items.length} 個行程`);
+  const lack = lackChars(d);
+  if (lack) { write("index.html", read("index.html").replace(TEXT, (_, a, b) => a + encodeURIComponent([...decodeURIComponent(b) + lack].sort().join("")))); console.log(`標題字型補上 ${lack.length} 個字：${lack}`); }
 }
 
 async function check() {
@@ -46,7 +58,7 @@ async function check() {
   const vers = new Set([...(read("index.html") + read("sw.js")).matchAll(/(?:\?v=|APP_VER="v|kt-v)(\d{10})/g)].map(m => m[1]));
   if (vers.size !== 1) bad.push(`版本號不一致：${[...vers].join("、")}（執行 release 會全部換成同一個）`);
   // 2 檔案都在
-  const refs = [...read("index.html").matchAll(/(?:src|href|srcset)="([^":]+?)(?:\?v=\d+)?"/g), ...read("sw.js").matchAll(/"\.\/([^"?]+)(?:\?v=\d+)?"/g)].map(m => m[1]).filter(f => !f.startsWith("#"));
+  const refs = [...read("index.html").matchAll(/(?:src|href|srcset)="([^":]+?)(?:\?v=\d+)?"/g), ...read("sw.js").matchAll(/"\.\/([^"?]+)(?:\?v=\d+)?"/g)].map(m => m[1]).filter(f => !/^#|\$\{/.test(f));
   const imgs = Object.keys(T.PRINTS || {}).flatMap(k => [`images/prints/${k}.webp`, `images/prints/${k}-f.webp`]);
   for (const f of new Set([...refs, ...imgs])) if (!existsSync(join(ROOT, f))) bad.push(`找不到檔案：${f}`);
   for (const [k, p] of Object.entries({ ...T.DAY_PRINTS, ...T.PAGE_PRINTS })) if (!T.PRINTS[p]) bad.push(`${k} 用到的畫「${p}」不在 PRINTS`);
@@ -56,7 +68,6 @@ async function check() {
   for (const p of new Set(Object.values({ ...T.DAY_PRINTS, ...T.PAGE_PRINTS }))) {
     if (!color(T.TONES?.[p]?.[0]) || !color(T.TONES?.[p]?.[1])) bad.push(`TONES 沒有「${p}」的顏色`);
     if (!existsSync(join(ROOT, `images/sky/${p}.webp`))) bad.push(`沒有天空圖 images/sky/${p}.webp（執行 python tools/sky.py ${p}）`);
-    if (!read("sw.js").includes(`images/sky/${p}.webp`)) bad.push(`sw.js 的 PICS 少了 images/sky/${p}.webp，沒網路時會看不到`);
   }
   // 3 航班：時間順序、每組第一天要跟航班同一天
   for (const f of T.flights) {
@@ -70,7 +81,7 @@ async function check() {
     if (JSON.stringify([itin.days, itin.items]) !== JSON.stringify([snap.days, snap.items])) note.push("試算表比 itin.js 新，執行 sync 更新快照");
   } catch (e) { note.push(`連不上試算表，改檢查快照（${e.message}）`); }
   const dates = new Set(T.days.map(d => d.date)), names = T.groups.map(g => g.name.replace(/\s/g, "")), seen = new Set();
-  const rules = load("prices.js").PRICES;
+  const rules = load("prices.js").PRICES, onMap = load("geo.js").GEO.places.flatMap(p => p[3].split("|"));
   for (const r of itin.items) {
     const at = `${r.date} ${r.t} ${r.text}`;
     if (!dates.has(String(r.date).trim())) bad.push(`日期不在旅程裡：${at}`);
@@ -79,10 +90,19 @@ async function check() {
     for (const g of String(r.g || "").split(/[、,，;；]+/).filter(Boolean)) if (!names.includes(g.replace(/\s/g, ""))) bad.push(`組別「${g}」認不得：${at}`);
     const key = [r.date, r.t, r.text, r.g].join("|"); if (seen.has(key)) note.push(`重複的行程：${at}`); seen.add(key);
     if (r.type === "交通" && !["飛機", "步行"].includes(r.mode) && !rules.rules.some(p => p.has.every(h => r.text.includes(h)) && (!p.mode || p.mode === r.mode))) note.push(`沒有價格：${at}`);
+    if (["景點", "吃"].includes(r.type) && r.map && !/入住/.test(r.text) && !onMap.some(w => r.text.includes(w))) note.push(`路線圖上沒有：${at}（要標就在 geo.js 的 places 補一行）`);
   }
+  const lack = lackChars(itin); if (lack) note.push(`標題字型少了「${lack}」（執行 sync 會補上；不補的話，網站打開時會自己多下載一次）`);
   for (const d of dates) if (!itin.items.some(r => r.date === d)) bad.push(`${d} 沒有任何行程`);
   // 5 太久沒更新的資料
   const age = Math.floor((now - new Date(rules.checked)) / 864e5); if (age > 45) note.push(`票價是 ${age} 天前查的（${rules.checked}）`);
+
+  // 6 流量：在國外用的是漫遊網路，檔案不要越改越大（文字檔照壓縮後算，標題字型一個字大約 0.18 KB）
+  const kb = f => { const b = readFileSync(join(ROOT, f)); return (/\.(webp|png)$/.test(f) ? b : gzipSync(b)).length / 1024; };
+  const first = Math.round([...new Set([...read("sw.js").matchAll(/"\.\/([^"?]+)(?:\?v=\d+)?"/g)].map(m => m[1]))].reduce((a, f) => a + kb(f), decodeURIComponent(read("index.html").match(TEXT)[2]).length * .18));
+  if (first > 500) note.push(`第一次打開要下載 ${first} KB，超過 500 KB 了`);
+  for (const k of Object.keys(T.PRINTS)) if (kb(`images/prints/${k}.webp`) > 130) note.push(`images/prints/${k}.webp 超過 130 KB，壓小一點`);
+  console.log(`流量  第一次打開大約 ${first} KB，之後每次打開只檢查有沒有新版`);
 
   note.forEach(x => console.log("提醒  " + x)); bad.forEach(x => console.log("錯誤  " + x));
   console.log(bad.length ? `\n有 ${bad.length} 個錯誤要先修` : `\n檢查完成，沒有錯誤${note.length ? `（${note.length} 個提醒）` : ""}`);

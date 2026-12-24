@@ -112,6 +112,12 @@ def gold(o, g, band, HH):
     return o * (1 - a) + (L[..., :3] + g[..., None] * 1.4) * a
 
 
+def small(o):
+    """存成四分之三大，手機上看不出來，省流量。縮之前先在左右各接一段，縮完左右才接得起來"""
+    im = Image.fromarray(np.concatenate([o[:, -32:], o, o[:, :32]], 1)); w, h = o.shape[1] * 3 // 4, round(o.shape[0] * .75)
+    return im.resize((w + 48, h), Image.LANCZOS).crop((24, 0, 24 + w, h))
+
+
 def make(key, paper):
     c = CFG[key]; im, s = load(key); HH = len(im); H = int(HH * PART); scale = lambda rs, k: [tuple(int(v * k) for v in r) for r in rs]
     if "grain" in c:
@@ -124,11 +130,11 @@ def make(key, paper):
         y = np.arange(HH) / HH; m = np.stack([np.interp(y, [a for a, _ in c["stops"]], [rgb(b)[i] for _, b in c["stops"]]) for i in range(3)], 1)
         m = gaussian_filter1d(m, 5, axis=0, mode="nearest")
     n = min(last, H); g = quilt(g, rects, c["tile"], n)
-    if n < H: tail = g[8:]; g = np.concatenate([g] + [tail[::-1], tail] * (2 + H // (2 * len(tail))))[:H]  # 天空以下用上面的紙紋鏡射
+    if n < H: tail = g[n // 3:]; g = np.concatenate([g] + [tail[::-1], tail] * (2 + H // (2 * len(tail))))[:H]  # 天空以下用上面的紙紋鏡射。最上面那條深色的紙紋比較粗，不用
     a, b = c["fade"]; t = np.clip((np.arange(H) / HH - a) / (b - a), 0, 1); t = (t * t * (3 - 2 * t))[:, None, None]
     o = m[:H, None] * (1 - t) + rgb(paper) * t + g[..., None] * (1 - t * .65)
     if "kiri" in c: o = gold(o, g, c["kiri"], HH)
-    Image.fromarray(np.clip(o, 0, 255).astype("uint8")).save(SKY / f"{key}.webp", quality=80, method=6)
+    small(np.clip(o, 0, 255).astype("uint8")).save(SKY / f"{key}.webp", quality=74, method=6)
     return "#%02x%02x%02x" % tuple(int(round(v)) for v in m[:max(3, int(HH * .01))].mean(0))
 
 
