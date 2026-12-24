@@ -1,15 +1,15 @@
 // 離線：網站存在手機裡，打開時直接用手機裡的，不等網路
 // 版本號用 node tools/site.mjs release 一次換掉，不用手動改
-const VER = "kt-v2026122401";
+const VER = "kt-v2026122501";
 const IMG = "kt-images-3", FONT = "kt-fonts-2"; // 畫和字型不跟著版本清掉，換版本時不用重新下載
 // 圖片和字型存過一次就不會再問網路。圖片內容改了要換檔名；全部都換過的話，把 IMG 的數字加一
 // 一定要先存的檔案：打開網頁就會用到的
 const CORE = [
-  "./index.html", "./styles.css?v=2026122401", "./data.js?v=2026122401", "./itin.js?v=2026122401", "./coast.js?v=2026122401",
-  "./prices.js?v=2026122401", "./geo.js?v=2026122401", "./app.js?v=2026122401", "./manifest.webmanifest"
+  "./index.html", "./styles.css?v=2026122501", "./data.js?v=2026122501", "./itin.js?v=2026122501", "./coast.js?v=2026122501",
+  "./prices.js?v=2026122501", "./geo.js?v=2026122501", "./app.js?v=2026122501", "./manifest.webmanifest"
 ];
-// 封面和登入畫面的圖。其他的畫由 app.js 的 saveAll 在出發前存好
-const PICS = ["./images/prints/yodo.webp", "./images/sky/yodo.webp", "./images/paper.webp", "./images/water.webp"];
+// 登入畫面和每一頁都會用到的圖。封面和其他的畫由 app.js 的 Save 存：封面只存現在看的那個方向，其他的在出發前存好
+const PICS = ["./images/sky/yodo.webp", "./images/paper.webp", "./images/water.webp"];
 
 self.addEventListener("install", e => {
   e.waitUntil((async () => {

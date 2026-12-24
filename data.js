@@ -8,7 +8,7 @@ window.TRIP = {
   cover: { title: "京都・大阪", sub: "九天八夜" },   // 封面的直書標題
   range: "2027.1.13 – 1.21",
   departAt: "2027-01-13T01:55:00+08:00",
-  updated: "2026-12-24",
+  updated: "2026-12-25",
 
   // 共用帳本：Google Apps Script 部署後的網址（設定步驟見 README）
   SHEET_URL: "https://script.google.com/macros/s/AKfycbwOpjTe9wPVYV4QP1Sl7c1Rf0TN4n66Gn96t36PQorv4yIU3pHELckhgYSiupUTiuOdvA/exec",

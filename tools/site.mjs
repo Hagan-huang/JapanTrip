@@ -97,12 +97,14 @@ async function check() {
   // 5 太久沒更新的資料
   const age = Math.floor((now - new Date(rules.checked)) / 864e5); if (age > 45) note.push(`票價是 ${age} 天前查的（${rules.checked}）`);
 
-  // 6 流量：在國外用的是漫遊網路，檔案不要越改越大（文字檔照壓縮後算，標題字型一個字大約 0.18 KB）
+  // 6 流量：在國外用的是漫遊網路，檔案不要越改越大。文字檔照壓縮後算，標題字型一個字大約 0.18 KB。
+  // index.html 離線程式會再抓一次，行程會從試算表再讀一次，所以各算兩次。封面直的、橫的畫面各用一張，兩種都要算
   const kb = f => { const b = readFileSync(join(ROOT, f)); return (/\.(webp|png)$/.test(f) ? b : gzipSync(b)).length / 1024; };
-  const first = Math.round([...new Set([...read("sw.js").matchAll(/"\.\/([^"?]+)(?:\?v=\d+)?"/g)].map(m => m[1]))].reduce((a, f) => a + kb(f), decodeURIComponent(read("index.html").match(TEXT)[2]).length * .18));
-  if (first > 500) note.push(`第一次打開要下載 ${first} KB，超過 500 KB 了`);
+  const base = [...[...read("sw.js").matchAll(/"\.\/([^"?]+)(?:\?v=\d+)?"/g)].map(m => m[1]), "index.html", "itin.js", "sw.js", "images/icon-48.png", "images/icon-192.png"].reduce((a, f) => a + kb(f), decodeURIComponent(read("index.html").match(TEXT)[2]).length * .18);
+  const [tall, wide] = ["yodo", "yodo-f"].map(k => Math.round(base + kb(`images/prints/${k}.webp`)));
+  if (Math.max(tall, wide) > 500) note.push(`第一次打開要下載 ${Math.max(tall, wide)} KB（${tall > wide ? "直" : "橫"}的畫面），超過 500 KB 了`);
   for (const k of Object.keys(T.PRINTS)) if (kb(`images/prints/${k}.webp`) > 130) note.push(`images/prints/${k}.webp 超過 130 KB，壓小一點`);
-  console.log(`流量  第一次打開大約 ${first} KB，之後每次打開只檢查有沒有新版`);
+  console.log(`流量  第一次打開大約 ${tall} KB（橫的畫面 ${wide} KB），之後每次打開只檢查有沒有新版`);
 
   note.forEach(x => console.log("提醒  " + x)); bad.forEach(x => console.log("錯誤  " + x));
   console.log(bad.length ? `\n有 ${bad.length} 個錯誤要先修` : `\n檢查完成，沒有錯誤${note.length ? `（${note.length} 個提醒）` : ""}`);

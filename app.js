@@ -1485,10 +1485,12 @@ function homeProgress(st) {
 }
 // 訪客模式：提醒一下，隨時可以登入
 const homeGuest = () => Acct.logged() ? "" : `<div class="guest"><span>你現在是訪客。登記航班、看同行名單和分帳要登入。</span><button class="btn sm" data-login>登入</button></div>`;
-function renderHome() {
+// entering：剛按下「進入」
+function renderHome(entering = false) {
   const st = tripState(), day = T.days[st.before ? st.first : st.after ? T.days.length - 1 : st.idx];
-  const h = homeHero(st, day), hero = $("#hHero");
-  if (hero.dataset.d !== String(h.key)) { hero.dataset.d = h.key; hero.innerHTML = `<div class="lead">${plate(h.key)}<h2 class="lead-t stage"></h2><div class="lead-c"></div></div>`; measure(hero); setTone(); $("#home").classList.toggle("snow", !!((T.PRINTS || {})[h.key] || {}).snow); }
+  // 畫等要進去了才放，停在封面的時候不用先下載。放過就一直留著
+  const h = homeHero(st, day), hero = $("#hHero"), pic = entering || hero.dataset.d || $("#home").classList.contains("on") ? String(h.key) : "";
+  if (hero.dataset.d !== pic) { hero.dataset.d = pic; hero.innerHTML = `<div class="lead">${plate(pic)}<h2 class="lead-t stage"></h2><div class="lead-c"></div></div>`; measure(hero); setTone(); $("#home").classList.toggle("snow", !!(PRINTS[pic] || {}).snow); }
   if ($(".stage", hero)._html !== h.stage) { $(".stage", hero)._html = h.stage; $(".stage", hero).innerHTML = `<span class="tate l">${h.stage}</span>`; }
   put($(".lead-c", hero), h.cap);
   put($("#hNext"), homeNext(st)); put($("#hGuest"), homeGuest()); put($("#hDay"), homeDay(st, day));
@@ -1924,12 +1926,19 @@ const Save = {
     }
     return out;
   },
+  // 等離線程式接手，之後抓的檔案才會存進手機
+  ready: () => navigator.serviceWorker.controller ? null : Promise.race([new Promise(r => navigator.serviceWorker.addEventListener("controllerchange", r, { once: true })), new Promise((_, no) => setTimeout(no, 15000))]),
+  // 封面現在看的那張（直的或橫的）。瀏覽器剛下載過，不會再用一次流量；另一個方向的，轉過去看到才下載
+  async cover() {
+    if (!this.ok) return;
+    try { await this.ready(); const f = $("#cover .c").src; if (!await caches.match(f)) await (await fetch(f)).blob(); } catch {}
+  },
   // 一次抓完，網路只忙一下子。抓下來的檔案由 sw.js 存起來
   async run(ks = this.prints) {
     if (!this.ok || this.busy) return;
     this.busy = true; this.fail = false; this.show();
     try {
-      if (!navigator.serviceWorker.controller) await Promise.race([new Promise(r => navigator.serviceWorker.addEventListener("controllerchange", r, { once: true })), new Promise((_, no) => setTimeout(no, 15000))]);
+      await this.ready();
       const got = await Promise.allSettled((await this.missing(ks)).map(async f => {
         const r = await fetch(f); if (!r.ok) throw 0;
         if (/googleapis/.test(f)) for (const u of this.fontFiles(await r.text())) await (await fetch(u)).blob();
@@ -2041,6 +2050,7 @@ function initTabs() {
   });
   // 沒登入過的人，按「進入」後出現登入畫面；也可以用訪客模式直接進去看
   $("#enter").addEventListener("click", () => {
+    if (jump < 0) renderHome(true); // 主頁的畫現在開始下載，登入或封面淡出的時候就載好了
     if (Acct.logged() || store.get("guest", false)) return goIn();
     gate.innerHTML = `<div class="gate-in">${joinForm("同行的人請登入。")}
       <button class="btn txt" data-guest>先用訪客身分看看</button>
@@ -2079,7 +2089,7 @@ function initTwin() {
 function initUpdate() {
   if (!("serviceWorker" in navigator) || !(location.protocol === "https:" || location.hostname === "localhost")) return;
   const sw = navigator.serviceWorker; let old = false, asked = Date.now();
-  addEventListener("load", () => sw.register("sw.js", { updateViaCache: "none" }).catch(() => {}));
+  addEventListener("load", () => sw.register("sw.js", { updateViaCache: "none" }).then(() => Save.cover()).catch(() => {}));
   // 正在打字、開著視窗、記帳打到一半：先不要動
   const busy = () => { readForm(); return !!(typingIn(document.body) || $("#modal").classList.contains("open") || $("#gate").classList.contains("on") || M.form.amt || M.form.note || $$(".addrow input").some(i => i.value)); };
   // 自動換只試一次，免得一直重新打開
